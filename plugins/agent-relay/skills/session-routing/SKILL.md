@@ -35,6 +35,23 @@ Codex 里先用下面这段解析插件根目录 `$ROOT`（不要去安装记录
 <!-- agent-relay-root -->
 ```bash
 ROOT="${CLAUDE_PLUGIN_ROOT}"
+if [ ! -f "$ROOT/hooks/native_collaboration_runtime.py" ] && [ -n "${PLUGIN_ROOT:-}" ]; then
+  ROOT="${PLUGIN_ROOT}"
+fi
+AGY_CHECKED=0
+if [ ! -f "$ROOT/hooks/native_collaboration_runtime.py" ] && [ -n "${ANTIGRAVITY_CONVERSATION_ID:-}${ANTIGRAVITY_LS_ADDRESS:-}" ]; then
+  AGY_CHECKED=1
+  ROOT="$(agy plugin list --json 2>/dev/null </dev/null | python3 -c '
+import json, sys
+try:
+    plugins = json.load(sys.stdin)
+except ValueError:
+    plugins = []
+if not isinstance(plugins, list):
+    plugins = []
+print(next((p["path"] for p in plugins if isinstance(p, dict) and p.get("name") == "agent-relay"
+            and p.get("enabled") and isinstance(p.get("path"), str)), ""))')"
+fi
 if [ ! -f "$ROOT/hooks/native_collaboration_runtime.py" ]; then
   ROOT="$(codex plugin list --json 2>/dev/null </dev/null | python3 -c '
 import json, sys
@@ -45,7 +62,19 @@ except (AttributeError, ValueError):
 print(next((p["source"]["path"] for p in plugins if isinstance(p, dict) and p.get("name") == "agent-relay"
             and p.get("enabled") and isinstance(p.get("source"), dict) and p["source"].get("path")), ""))')"
 fi
-[ -f "$ROOT/hooks/native_collaboration_runtime.py" ] || { echo "cannot locate the agent-relay plugin root: Claude did not fill in CLAUDE_PLUGIN_ROOT and codex plugin list names no enabled agent-relay" >&2; exit 2; }
+if [ ! -f "$ROOT/hooks/native_collaboration_runtime.py" ] && [ "$AGY_CHECKED" -eq 0 ]; then
+  ROOT="$(agy plugin list --json 2>/dev/null </dev/null | python3 -c '
+import json, sys
+try:
+    plugins = json.load(sys.stdin)
+except ValueError:
+    plugins = []
+if not isinstance(plugins, list):
+    plugins = []
+print(next((p["path"] for p in plugins if isinstance(p, dict) and p.get("name") == "agent-relay"
+            and p.get("enabled") and isinstance(p.get("path"), str)), ""))')"
+fi
+[ -f "$ROOT/hooks/native_collaboration_runtime.py" ] || { echo "cannot locate the agent-relay plugin root: Claude did not fill in CLAUDE_PLUGIN_ROOT and neither codex nor agy plugin list names an enabled agent-relay" >&2; exit 2; }
 ```
 <!-- /agent-relay-root -->
 

@@ -39,6 +39,7 @@ description: 加入本机 Claude Code／Codex 联调、查看联调消息与已�
    默认（不绑定唤醒）的调用，参数名照抄：
    - Claude Code：`bridge_register({"agent": "<名字>", "wake": null})`
    - Codex：`bridge_register({"agent": "<名字>", "wake": null, "host": {"app": "codex", "sessionId": "<CODEX_THREAD_ID>"}})`
+   - Antigravity（AGY）：`bridge_register({"agent": "<名字>", "wake": null})`（第一版不支持后台自动唤醒，仅在当前轮次通过 `bridge_inbox` / `bridge_wait` 主动读取与确认）
 3. 注册后调用 `bridge_inbox` 和 `bridge_agents`，只报告可读名称、宿主、项目简称和真实状态。
 4. Claude Code 会话第一次加入时，告诉用户：可以一次性放行 10 个信箱工具，免得每个工具都弹一次确认；
    `python3 -B "$ROOT/hooks/native_collaboration_adapters.py" claude-allow-rules` 会打印要加进 `~/.claude/settings.json`
@@ -47,6 +48,23 @@ description: 加入本机 Claude Code／Codex 联调、查看联调消息与已�
 <!-- agent-relay-root -->
 ```bash
 ROOT="${CLAUDE_PLUGIN_ROOT}"
+if [ ! -f "$ROOT/hooks/native_collaboration_runtime.py" ] && [ -n "${PLUGIN_ROOT:-}" ]; then
+  ROOT="${PLUGIN_ROOT}"
+fi
+AGY_CHECKED=0
+if [ ! -f "$ROOT/hooks/native_collaboration_runtime.py" ] && [ -n "${ANTIGRAVITY_CONVERSATION_ID:-}${ANTIGRAVITY_LS_ADDRESS:-}" ]; then
+  AGY_CHECKED=1
+  ROOT="$(agy plugin list --json 2>/dev/null </dev/null | python3 -c '
+import json, sys
+try:
+    plugins = json.load(sys.stdin)
+except ValueError:
+    plugins = []
+if not isinstance(plugins, list):
+    plugins = []
+print(next((p["path"] for p in plugins if isinstance(p, dict) and p.get("name") == "agent-relay"
+            and p.get("enabled") and isinstance(p.get("path"), str)), ""))')"
+fi
 if [ ! -f "$ROOT/hooks/native_collaboration_runtime.py" ]; then
   ROOT="$(codex plugin list --json 2>/dev/null </dev/null | python3 -c '
 import json, sys
@@ -57,7 +75,19 @@ except (AttributeError, ValueError):
 print(next((p["source"]["path"] for p in plugins if isinstance(p, dict) and p.get("name") == "agent-relay"
             and p.get("enabled") and isinstance(p.get("source"), dict) and p["source"].get("path")), ""))')"
 fi
-[ -f "$ROOT/hooks/native_collaboration_runtime.py" ] || { echo "cannot locate the agent-relay plugin root: Claude did not fill in CLAUDE_PLUGIN_ROOT and codex plugin list names no enabled agent-relay" >&2; exit 2; }
+if [ ! -f "$ROOT/hooks/native_collaboration_runtime.py" ] && [ "$AGY_CHECKED" -eq 0 ]; then
+  ROOT="$(agy plugin list --json 2>/dev/null </dev/null | python3 -c '
+import json, sys
+try:
+    plugins = json.load(sys.stdin)
+except ValueError:
+    plugins = []
+if not isinstance(plugins, list):
+    plugins = []
+print(next((p["path"] for p in plugins if isinstance(p, dict) and p.get("name") == "agent-relay"
+            and p.get("enabled") and isinstance(p.get("path"), str)), ""))')"
+fi
+[ -f "$ROOT/hooks/native_collaboration_runtime.py" ] || { echo "cannot locate the agent-relay plugin root: Claude did not fill in CLAUDE_PLUGIN_ROOT and neither codex nor agy plugin list names an enabled agent-relay" >&2; exit 2; }
 ```
 <!-- /agent-relay-root -->
 

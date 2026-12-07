@@ -1,0 +1,9 @@
+{
+  "name": "agent-relay",
+  "displayName": "agent-relay",
+  "version": "0.11.0",
+  "description": "同一台 Mac 上 Claude Code 与 Codex 会话之间的协作信箱、会话路由与跨宿主委派。",
+  "author": {
+    "name": "haigeerlab"
+  }
+}
