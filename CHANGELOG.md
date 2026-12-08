@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-08
+
+**运行时不用升级，更新插件并新开会话即可；接口 2.14、信箱 schema 9、委派库 schema 3 均不变。**
+
+- **新增第一版 Antigravity（AGY）原生插件支持**（`#216`）：新增 `plugins/agent-relay/.antigravity-plugin/plugin.json`、插件根目录 `plugins/agent-relay/mcp_config.json` 与 `plugins/agent-relay/hooks/agy_mcp_server.py`，更新 `skills/` 根目录解析逻辑并在 `docs/host-differences.md` 登记 `H28`。`bridge/` 运行时文件未作改动，版本保持 `0.11.0`。
+- **文档与授权规则同步**：共享段与 README 落地「职责边界」（`#215`），共享段落地自动驾驶模块 1 长期授权（`#214`）。
+
+### 从 0.11.0 升级
+
+运行时没有改动，无需运行 `upgrade --confirm`；直接更新对应宿主的插件并重开会话即可：
+
+1. Claude Code（从本地克隆装的）：`git -C <克隆> pull --ff-only`，然后执行 `claude plugin marketplace update agent-relay-marketplace` 与 `claude plugin update --scope user agent-relay@agent-relay-marketplace`。
+2. Codex（固定版本市场）：把 `~/.codex/config.toml` 里 `[marketplaces.agent-relay-marketplace]` 的 `ref` 改为 `"v0.12.0"`，然后执行 `codex plugin marketplace upgrade agent-relay-marketplace` 与 `codex plugin add agent-relay@agent-relay-marketplace` 并重启会话。
+3. Antigravity（AGY）：运行 `agy plugin install <本地克隆>/plugins/agent-relay` 更新已安装副本并重开会话（停用 `migrated-settings` 中重复的旧 `relay` MCP）。
+
 ## [0.11.0] - 2026-11-26
 
 **bridge 有改动，要 `upgrade --confirm` 升级运行时；接口 2.13 → 2.14（只增加内容：`pendingReason` 新增 `idle`，`bridge_send` 新增提醒，CLI `send` 新增 `--wake`）；信箱 schema 8 → 9（`wake_jobs` 加一列 `explicit_wake`）。回滚要连插件一起回滚：0.10.x 的钩子只认到 schema 8。**
