@@ -2,9 +2,9 @@
 
 [简体中文](README.md) | English
 
-Lets Claude Code and Codex sessions on **the same Mac** pass messages to each other, find each other by name, and,
-within a limited authorization you give, create and continue review or development sessions. No copying and pasting
-between sessions, and no workflow plugin required.
+Lets Claude Code, Codex, and Antigravity (AGY) sessions on **the same Mac** pass messages to each other, find each other
+by name, and, within a limited authorization you give, create and continue review or development sessions (cross-host
+delegation is Claude Code ↔ Codex only and is frozen). No copying and pasting between sessions, and no workflow plugin required.
 
 agent-relay started as an optional collaboration feature of [Spec Guard](https://github.com/haigeerlab/spec-guard-plugin)
 and is now a standalone plugin: a project that only needs its sessions to talk to each other (a design project, for
@@ -22,10 +22,10 @@ example) needs nothing else.
 
 | Capability | Description | Entry point |
 |---|---|---|
-| Collaboration mailbox | Sessions on the same Mac send and reply to messages; across hosts (Claude Code ↔ Codex) they go through a private local bridge | `collab` skill |
-| Session routing | Reach another session by its name; on the same host the host's own messaging is the default (Claude Code `SendMessage`, Codex App threads); the mailbox is used when you need a message id, need an answer (`expectsReply`), or the host has no native channel, and always across hosts | `session-routing` skill |
+| Collaboration mailbox | Sessions on the same Mac send and reply to messages; across hosts (Claude Code ↔ Codex ↔ AGY) they go through a private local bridge | `collab` skill |
+| Session routing | Reach another session by its name; on the same host the host's own messaging is the default (Claude Code `SendMessage`, Codex App threads); the mailbox is used when you need a message id, need an answer (`expectsReply`), or the host has no native channel (including AGY), and always across hosts | `session-routing` skill |
 | Cross-host session delegation | One sentence makes the current Claude Code create a Codex review session, or Codex create a Claude Code development session (only these two directions; no same-host delegation); by default a limited authorization for one task in one new session, with the result coming back to the session that asked (see "[Delegation end to end](#delegation-end-to-end)"). When the delegate plugin is installed in Claude Code, "send it to Codex for review" goes to `delegate:review` and "have Codex do it" to `delegate:run`; this is only the fallback | `session-delegation` skill |
-| Runtime management | Inspect and, with your consent, install the local mailbox runtime, attach or detach host configuration, retire identities that ended | `collaboration-ops` skill; Claude Code also has the slash command `/agent-relay:collaboration`: shows the runtime status and, with your consent, installs the runtime or attaches or removes host entries |
+| Runtime management | Inspect and, with your consent, install the local mailbox runtime, attach or detach host configuration, retire identities that ended | `collaboration-ops` skill (Codex and AGY); Claude Code also has the slash command `/agent-relay:collaboration`: shows the runtime status and, with your consent, installs the runtime or attaches or removes host entries |
 
 ## Requirements
 
@@ -34,7 +34,7 @@ example) needs nothing else.
 - agent-relay's commands use the node pinned in the host entries, not the current shell's PATH; below 22.5.0 it is
   refused (`node-too-old`) before any host is touched. The selection order is in the
   [runtime notes](plugins/agent-relay/references/collaboration-runtime.md).
-- Claude Code and/or Codex (App or CLI).
+- Claude Code, Codex (App or CLI), and/or Antigravity (AGY).
 - Optional: terminal-notifier (`brew install terminal-notifier`). Without it most Macs silently drop the
   notifications; see "[Troubleshooting](#troubleshooting)".
 
@@ -56,12 +56,20 @@ codex plugin marketplace add haigeerlab/agent-relay --ref v0.12.0
 codex plugin add agent-relay@agent-relay-marketplace
 ```
 
-For development you can replace `haigeerlab/agent-relay` above with the path of a local clone. For both hosts to talk,
-install it on both.
+Antigravity (AGY):
+
+```bash
+agy plugin install <local-clone>/plugins/agent-relay
+```
+
+(Or link/copy `plugins/agent-relay` into `~/.gemini/config/plugins/agent-relay`; the manifest lives at `plugins/agent-relay/.antigravity-plugin/plugin.json`.) AGY automatically mounts the `agent-relay` MCP server from `mcp_config.json` at the plugin root (launching the shared runtime via `${PLUGIN_ROOT}/hooks/agy_mcp_server.py`, sharing `BRIDGE_DB_PATH` with Claude Code and Codex). **If you previously migrated settings from `migrated-settings`, disable the duplicate legacy `relay` MCP** so it does not conflict with the native `agent-relay` MCP.
+
+For development you can replace `haigeerlab/agent-relay` above with the path of a local clone. To talk across hosts,
+install it on each host.
 
 ### 2. Set up: tell a session "check the agent-relay status"
 
-Installing the plugin only loads its skills and command. It does **not** create the runtime or change host
+Installing the plugin only loads its skills, commands, or bundled `mcp_config.json`. It does **not** create the runtime or change Claude/Codex user host
 configuration. After that sentence the agent checks read-only, tells you which steps are needed, and waits for your
 consent at each one:
 
@@ -69,7 +77,7 @@ consent at each one:
    runtime and a private mailbox in `~/.agent-relay/runtime/` (readable and writable only by you). No git is needed;
    `npm` dependencies are still installed from the npm registry by the lockfile, so this step needs network.
 2. Attach the hosts: register the user-level MCP server `agent-relay` for Claude Code, or append
-   `[mcp_servers.agent_relay]` to the Codex configuration. Attaching Codex writes `approval_mode = "approve"` for the
+   `[mcp_servers.agent_relay]` to the Codex configuration; AGY auto-mounts `agent-relay` from the plugin's `mcp_config.json` once the local runtime is installed and you restart the session. Attaching Codex writes `approval_mode = "approve"` for the
    10 mailbox tools (reading, replying and acknowledging show no card) and lists the 10 approval tables written to
    `~/.codex/config.toml` (`[mcp_servers.agent_relay.tools.<tool>]`); an existing install adds them with
    `install-codex --approve-mailbox-tools`, which lists only the ones added.
@@ -97,7 +105,7 @@ file; Codex is pre-approved when attached.
 Tell the session "**join local collaboration and allow wake, use the name X**" (in Chinese: "加入本机联调并允许唤醒，名字用 X";
 any language works).
 
-- Without "allow wake", the session is not woken when another session sends it a message; it has to check its inbox.
+- Without "allow wake", the session is not woken when another session sends it a message; it has to check its inbox. In Antigravity (AGY) v1, background wake is not supported, so `bridge_register` always uses `wake: null` (do not pass `wake: "auto"`, `host`, or `desktop`); see [Host differences](docs/host-differences.md) `H28` (in Chinese).
 - Any permission mode can join, including Claude's auto mode; the exception is **Bypass permissions**, which holds
   incoming pings until they expire (see "[Authorization and safety](#authorization-and-safety)").
 - When the name is held by an old session that has stopped, choosing another name is simplest. To keep the original
@@ -399,6 +407,7 @@ Only the ones that still apply; what each release said at the time is in [CHANGE
   changes, permission requests and MCP tool questions are covered by unit tests only.
 - **Open requests are not closed automatically** (0.8.0): the recipient closes them with `alsoAnswers`, or the sender
   with `withdraws`; trust `closed` in the result.
+- **Antigravity (AGY) v1 supports only `wake: null` (no background wake)** (0.12.0): other sessions see `host: null`, `presence.state: "unknown"`, and `wake: null` for an AGY identity in `bridge_agents`; messages sent to AGY sit in the mailbox without waking the session or showing a desktop notice until the user asks the AGY session to read `bridge_inbox`. See [Host differences](docs/host-differences.md) `H28` (in Chinese).
 - **launchd has not been tried on the real host yet** (0.9.0).
 
 ## What it does not do
@@ -451,6 +460,7 @@ same way: an open Claude Code session does not get new parameters by reconnectin
   "current folder" project-level entry, not the user-level install. Then open a new session.
 - **Codex**: after updating the plugin, quit the ChatGPT app completely with ⌘Q and reopen it so open threads pick up
   the new version.
+- **Antigravity (AGY)**: after updating your local clone, run `agy plugin install <local-clone>/plugins/agent-relay` to refresh the installed copy and reopen the session (if symlinked, reopening the session takes effect directly). If you migrated from `migrated-settings`, disable the duplicate legacy `relay` MCP.
 
 The `claude-plugin` item of `python3 -B <plugin dir>/hooks/native_collaboration_runtime.py doctor` checks the version
 of the copy a new session will load (it reads that copy's `plugin.json`, not the version `claude plugin list` shows)
@@ -535,7 +545,8 @@ kept by default:
    build output is deleted; `mailbox/` (message history and backups) and `data/` stay, and a later `install` rebuilds
    around them.
 5. Uninstall the plugin: `claude plugin uninstall agent-relay@agent-relay-marketplace`;
-   `codex plugin remove agent-relay@agent-relay-marketplace`.
+   `codex plugin remove agent-relay@agent-relay-marketplace`;
+   `agy plugin uninstall agent-relay` (Antigravity).
 6. Run `doctor` once more (before uninstalling the plugin also works): hosts not attached, runtime uninstalled, and the
    path of the history.
 
@@ -553,9 +564,10 @@ To find it:
 ```bash
 claude plugin list --json | python3 -c 'import json,sys; ps=[p for p in json.load(sys.stdin) if p.get("id","").startswith("agent-relay@") and p.get("enabled")]; p=next((p for p in ps if p.get("scope")=="user"), ps[0] if ps else {}); print(p.get("readFromFolder") or p.get("installPath") or "")'
 codex plugin list --json | python3 -c 'import json,sys; print(next((p["source"]["path"] for p in json.load(sys.stdin).get("installed",[]) if p.get("name")=="agent-relay" and p.get("enabled") and (p.get("source") or {}).get("path")), ""))'
+agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for r in json.load(sys.stdin) if isinstance(r,dict) and r.get("name")=="agent-relay" and r.get("enabled") and r.get("path")), ""))'
 ```
 
-The first is for Claude Code, the second for Codex; with both installed, either printed directory will do. When you
+The first is for Claude Code, the second for Codex, and the third for Antigravity (AGY); with multiple hosts installed, any printed directory will do. When you
 let the agent do it you can skip this: the skills find the plugin directory themselves.
 
 ### Using another state directory
@@ -608,7 +620,7 @@ python3 -B <plugin dir>/hooks/state_migration.py migrate --confirm
 
 | Term | Meaning |
 |---|---|
-| Host | The application a session runs in: Claude Code (CLI or desktop app) or Codex (the ChatGPT app or CLI) |
+| Host | The application a session runs in: Claude Code (CLI or desktop app), Codex (the ChatGPT app or CLI), or Antigravity (AGY) |
 | Mailbox | A private local SQLite mailbox that stores every message sent through agent-relay, in `~/.agent-relay/runtime/mailbox/` |
 | Bridge | The MCP server (`agent-relay`) in each session that connects to the mailbox, offers the 10 `bridge_*` tools and handles delivery and wake |
 | Runtime | The built bridge program and mailbox under `~/.agent-relay/runtime/`; managed by `install`/`upgrade` |
