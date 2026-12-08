@@ -13,9 +13,9 @@ from contextlib import redirect_stderr, redirect_stdout
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agy_mcp_server  # noqa: E402
-from native_collaboration_runtime import BRIDGE_COMMIT  # noqa: E402
-from node_select import NodeSelectError, SelectedNode  # noqa: E402
+import agy_mcp_server
+from native_collaboration_runtime import BRIDGE_COMMIT
+from node_select import NodeSelectError, SelectedNode
 
 
 class AgyMcpServerTests(unittest.TestCase):
