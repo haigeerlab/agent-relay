@@ -123,7 +123,7 @@ class CiWorkflowTests(unittest.TestCase):
         rules = self.text.split("\n  rules:\n", 1)[1].split("\n\n  # C1", 1)[0]
         self.assertIn("if: github.event_name == 'pull_request'", rules)
         self.assertIn("mode: report", rules)
-        self.assertIn("hub_ref: b34560f8d398cd946f2fc3f0cd7526d336f59a01", rules)
+        self.assertIn("hub_ref: fcb1c9c4c030bbeeff49ba1a637f0fdb1b7927d7", rules)
 
     def test_ci_required_gathers_every_other_job(self):
         # C1: one required check that fails unless every other job succeeded, and no path filter on the workflow.
