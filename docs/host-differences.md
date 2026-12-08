@@ -248,6 +248,16 @@ ChatGPT 应用内置一份 codex（0.162.0-alpha.17.2），命令行另装一份
 
 ---
 
+### 3.8 Antigravity（AGY）第一版边界
+
+#### H28 Antigravity（AGY）宿主接入与唤醒边界（文档 + 验证）
+
+- **插件清单与入口**：AGY 原生插件读取 `.antigravity-plugin/plugin.json`、根目录 `mcp_config.json`（服务名 `agent-relay`）与 `skills/<name>/SKILL.md`；不加载 `commands/` 目录（无斜杠命令概念，所有交互入口通过 `skills/` 承接）。MCP 服务通过 `${PLUGIN_ROOT}/hooks/agy_mcp_server.py` 拉起共享运行时 `~/.agent-relay/runtime/dist/server.js`（或 `$AGENT_RELAY_HOME/runtime/dist/server.js`），与 Claude Code / Codex 共用同一个 `BRIDGE_DB_PATH`。
+- **身份与会话模型（第一版只支持 `wake: null`）**：AGY 第一版不支持后台自动唤醒。`bridge_register` 一律使用 `wake: null`（不传 `wake: "auto"`，也不传 `host` 或 Claude 专属的 `desktop`）；`bridge` 按 MCP 连接生命周期通过 `CallerIdentity` 校验已注册身份，可正常调用 `bridge_register`、`bridge_agents`、`bridge_send`、`bridge_inbox`、`bridge_ack` 与当前轮次内的 `bridge_wait`（`acknowledge: false`）。
+- **可观测性与恢复**：因第一版不记录 AGY 独立 `host` 字段，其他会话在 `bridge_agents` 中看到的 AGY 身份 `host` 为 `null`、`presence.state` 为 `unknown`、`wake` 为 `null`；给 AGY 发送消息仅入箱不触发桌面通知或后台唤醒，需由用户在 AGY 会话中主动读取 `bridge_inbox`。若 `Transport closed` 断开连接，在重连后以原名重新 `bridge_register`（`wake: null`）即可恢复当前连接的身份归属。
+
+---
+
 ## 4. 历史：decision-inbox 当时的设计约束（仅存档）
 
 > 本节是原文 §4，记录 decision-inbox 在 2026-10 依据上面各条目定下的设计约束，迁入时原样保留作历史，不是 agent-relay 的约束，也不再更新。agent-relay 自己的设计约束写在 `spec/` 下各模块 Spec 里，引用本文条目时写 `docs/host-differences.md` 加条目号。

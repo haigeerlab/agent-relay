@@ -22,10 +22,22 @@ class ManifestTests(unittest.TestCase):
     def test_both_host_manifests_agree_and_the_marketplace_lists_only_this_plugin(self):
         claude = load(PLUGIN / ".claude-plugin" / "plugin.json")
         codex = load(PLUGIN / ".codex-plugin" / "plugin.json")
+        agy = load(PLUGIN / ".antigravity-plugin" / "plugin.json")
         for field in ("name", "version", "description"):
             self.assertEqual(claude[field], codex[field], field)
+            self.assertEqual(claude[field], agy[field], field)
         self.assertEqual(claude["name"], "agent-relay")
         self.assertEqual(codex["skills"], "./skills/")
+        self.assertLessEqual(
+            set(agy),
+            {"name", "displayName", "version", "description", "author",
+             "homepage", "repository", "logo", "suggestedPrompts", "disabled"},
+        )
+        mcp = load(PLUGIN / "mcp_config.json")
+        server = mcp["mcpServers"]["agent-relay"]
+        self.assertEqual(server["command"], "python3")
+        self.assertEqual(server["args"], ["-B", "${PLUGIN_ROOT}/hooks/agy_mcp_server.py"])
+        self.assertTrue((PLUGIN / "hooks" / "agy_mcp_server.py").is_file())
         marketplace = load(REPO / ".claude-plugin" / "marketplace.json")
         self.assertTrue(marketplace.get("description"))
         self.assertEqual([(p["name"], p["source"]) for p in marketplace["plugins"]],
