@@ -1,8 +1,5 @@
-# Template (plugin standard v1.5, B5): check every pushed release tag.
-#
-# Copy to .github/workflows/release-tag.yml and replace <HUB_SHA> with the hub target baseline (standard H1).
-# A tag that is already pushed cannot be stopped; a failure here means: delete the remote tag and tag again
-# (annotated, named v<version>, on a commit that is on the default branch). Changing this file is T4.
+# Checks every pushed release tag (plugin standard v1.5, B5) and creates the GitHub Release
+# at hub baseline fcb1c9c. Changing this file is T4.
 name: release-tag
 
 on:
@@ -11,12 +8,20 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: agent-relay-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release-tag:
+    if: github.repository == 'haigeerlab/agent-relay'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+    outputs:
+      tag-object: ${{ steps.verify.outputs.tag-object }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,14 +32,131 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: haigeerlab/autopilot-hub
-          ref: b34560f8d398cd946f2fc3f0cd7526d336f59a01
+          ref: fcb1c9c4c030bbeeff49ba1a637f0fdb1b7927d7
           path: .hub
           persist-credentials: false
       - name: Tag name, annotated, on the default branch (B5)
+        id: verify
+        shell: bash
         env:
           TAG: ${{ github.ref_name }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
+          [[ "${TAG}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          tag_ref="refs/tags/${TAG}"
           # the push may carry a lightweight tag that checkout re-created; read the real object from the remote
-          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          git fetch --force origin "${tag_ref}:${tag_ref}"
           python3 -B .hub/rules/release_tag.py --repo . --tag "${TAG}" --default-branch "${DEFAULT_BRANCH}" --no-fetch
+          tag_object="$(git rev-parse --verify "${tag_ref}")"
+          target_sha="$(git rev-parse --verify "${tag_ref}^{commit}")"
+          TARGET_SHA="${target_sha}" python3 -B - <<'PY' > release-notes.md
+          import os
+          import re
+          import subprocess
+          import sys
+
+          tag = os.environ["TAG"]
+          version = tag[1:]
+          target_sha = os.environ["TARGET_SHA"]
+          changelog = subprocess.check_output(
+              ["git", "show", f"{target_sha}:CHANGELOG.md"],
+              text=True,
+              encoding="utf-8",
+          )
+          heading = re.compile(r"^## \[" + re.escape(version) + r"\](?:\s.*)?$")
+          lines = changelog.splitlines()
+          start = next((idx for idx, line in enumerate(lines) if heading.match(line)), None)
+          if start is None:
+              sys.exit(f"CHANGELOG.md missing section for {version}")
+          collected = [lines[start]]
+          for line in lines[start + 1:]:
+              if line.startswith("## ["):
+                  break
+              collected.append(line)
+          while collected and not collected[-1].strip():
+              collected.pop()
+          if not any(line.strip() for line in collected[1:]):
+              sys.exit(f"CHANGELOG.md section for {version} has no notes body")
+          sys.stdout.write("\n".join(collected) + "\n")
+          PY
+          test -s release-notes.md
+          printf 'tag-object=%s\n' "${tag_object}" >> "${GITHUB_OUTPUT}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: agent-relay-release-${{ github.run_attempt }}
+          path: release-notes.md
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-release:
+    needs: release-tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.release-tag.outputs.artifact-id }}
+      - name: Create or verify GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+          RELEASE_TAG: ${{ github.ref_name }}
+          TAG_OBJECT: ${{ needs.release-tag.outputs.tag-object }}
+        run: |
+          tag_ref="refs/tags/${RELEASE_TAG}"
+          remote="$(git ls-remote --refs "https://github.com/${GITHUB_REPOSITORY}.git" "${tag_ref}")"
+          if [ -z "${TAG_OBJECT}" ] || [ "${remote}" != "${TAG_OBJECT}"$'\t'"${tag_ref}" ]; then
+            echo "The remote tag differs from the validated tag" >&2
+            exit 1
+          fi
+          test -s release-notes.md
+          python3 -B - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tag = os.environ["RELEASE_TAG"]
+          version = tag[1:]
+
+          def run_gh(*args):
+              proc = subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
+              if proc.returncode != 0:
+                  sys.stderr.write(proc.stderr or proc.stdout)
+                  sys.exit(1)
+              return proc.stdout
+
+          rows_raw = run_gh("api", f"repos/{repo}/releases?per_page=100", "--paginate", "--jq", ".[]")
+          matches = [json.loads(line) for line in rows_raw.splitlines() if line.strip()]
+          existing = [row for row in matches if row.get("tag_name") == tag]
+          if len(existing) > 1:
+              sys.exit(f"Multiple releases found for {tag}")
+          if existing:
+              rel = existing[0]
+              if rel.get("draft") is True:
+                  sys.exit(f"Draft release already exists for {tag}")
+              if rel.get("prerelease") is True:
+                  sys.exit(f"Unexpected prerelease flag for {tag}")
+              if version not in (rel.get("name") or "") or not rel.get("html_url"):
+                  sys.exit(f"Existing release metadata mismatch for {tag}")
+              print(f"Reusing existing release: {rel['html_url']}")
+              sys.exit(0)
+
+          run_gh(
+              "release", "create", tag,
+              "--repo", repo,
+              "--verify-tag",
+              "--title", tag,
+              "--notes-file", "release-notes.md",
+          )
+          created = json.loads(run_gh("api", f"repos/{repo}/releases/tags/{tag}"))
+          if (created.get("tag_name") != tag or created.get("draft") is not False
+                  or created.get("prerelease") is not False or not created.get("html_url")):
+              sys.exit(f"Created release verification failed for {tag}")
+          print(f"Created release: {created['html_url']}")
+          PY

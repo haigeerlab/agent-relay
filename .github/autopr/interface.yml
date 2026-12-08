@@ -2,9 +2,27 @@
 
 version: 1
 entries:
+  impact:
+    run: |
+      tag=$(git describe --tags --abbrev=0) &&
+      echo "上一个标签：$tag" &&
+      git log --oneline "$tag"..HEAD &&
+      old=$(git show "$tag":plugins/agent-relay/interface.json | python3 -B -c 'import json,sys; print(json.load(sys.stdin)["interface"])') &&
+      new=$(python3 -B -c 'import json; print(json.load(open("plugins/agent-relay/interface.json"))["interface"])') &&
+      echo "接口版本：$old -> $new"
   check:
     # Same command as the CI Validate step (.github/workflows/ci.yml:94). Run `npm ci` in
     # plugins/agent-relay/bridge first, or the bridge part reports skip.
     run: "bash scripts/validate.sh"
     timeout_minutes: 20   # the CI job timeout
     report: wrapped
+  release_prepare:
+    run: "python3 -B scripts/autopilot_release.py prepare"
+  release_publish:
+    run: "python3 -B scripts/autopilot_release.py tag"
+  install_local:
+    run: "python3 -B scripts/autopilot_release.py install"
+  verify_install:
+    run: "python3 -B scripts/autopilot_release.py verify"
+  release_record:
+    run: "python3 -B scripts/autopilot_release.py record"

@@ -1,7 +1,7 @@
 # agent-relay ci-macos (D80, D80a): the local validation on macOS, for every pull request and every push to main.
 # ci-on-demand (D135-D139): skipped when only exempt paths changed (scripts/ci_scope.py); always full weekly and
 # when run by hand. Plugin spec v1.2: one required check, "CI required" (C1); plugin manifest and frontmatter
-# checks (C7); hub rules in report mode; pinned to autopilot-hub@b34560f8d398cd946f2fc3f0cd7526d336f59a01;
+# checks (C7); hub rules in report mode; pinned to autopilot-hub@fcb1c9c4c030bbeeff49ba1a637f0fdb1b7927d7;
 # no token permission unless a job asks for it (C8).
 name: CI
 
@@ -132,7 +132,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: haigeerlab/autopilot-hub
-          ref: b34560f8d398cd946f2fc3f0cd7526d336f59a01
+          ref: fcb1c9c4c030bbeeff49ba1a637f0fdb1b7927d7
           path: .hub
           persist-credentials: false
       - name: claude plugin validate --strict on an exported copy
@@ -164,9 +164,9 @@ jobs:
       contents: read
       checks: write
       pull-requests: read
-    uses: haigeerlab/autopilot-hub/.github/workflows/rules.yml@b34560f8d398cd946f2fc3f0cd7526d336f59a01
+    uses: haigeerlab/autopilot-hub/.github/workflows/rules.yml@fcb1c9c4c030bbeeff49ba1a637f0fdb1b7927d7
     with:
-      hub_ref: b34560f8d398cd946f2fc3f0cd7526d336f59a01
+      hub_ref: fcb1c9c4c030bbeeff49ba1a637f0fdb1b7927d7
       # report during the shadow run; switch to enforce once the user has seen the shadow-run results.
       mode: report
 
