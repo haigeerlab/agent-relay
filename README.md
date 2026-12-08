@@ -2,8 +2,8 @@
 
 简体中文 | [English](README.en.md)
 
-让**同一台 Mac** 上的 Claude Code 与 Codex 会话互相传话、按名字找到对方，并在你给出的有限授权内创建和继续
-审查或开发会话。不用在会话之间手工复制粘贴，也不需要安装任何工作流插件。
+让**同一台 Mac** 上的 Claude Code、Codex 与 Antigravity（AGY）会话互相传话、按名字找到对方，并在你给出的有限授权内创建和继续
+审查或开发会话（跨宿主委派仅 Claude Code ↔ Codex，已冻结）。不用在会话之间手工复制粘贴，也不需要安装任何工作流插件。
 
 agent-relay 原来是 [Spec Guard](https://github.com/haigeerlab/spec-guard-plugin) 的可选协作能力，现在拆成独立插件：
 只想让会话互相通信的项目（例如设计项目）装它就够了。
@@ -16,7 +16,7 @@ agent-relay 原来是 [Spec Guard](https://github.com/haigeerlab/spec-guard-plug
 
 ## 职责边界
 
-agent-relay 只做一件事：让同一台 Mac 上的 Claude Code 与 Codex 会话按名字互相收发消息。
+agent-relay 只做一件事：让同一台 Mac 上的 Claude Code、Codex 与 Antigravity（AGY）会话按名字互相收发消息。
 
 - 协作信箱：按名字发信、收信、确认、回复。
 - 唤醒与送达：对方允许时叫醒它，说清消息送到哪一步，没人接时提醒你。
@@ -32,10 +32,10 @@ agent-relay 只做一件事：让同一台 Mac 上的 Claude Code 与 Codex 会�
 
 | 能力 | 说明 | 入口 |
 |---|---|---|
-| 协作信箱 | 同一台 Mac 上的会话互相发消息、回复；跨宿主（Claude Code ↔ Codex）走一个私有的本机 bridge | `collab` skill |
-| 会话路由 | 按会话名字联系另一个会话；同宿主默认用宿主自带的通信（Claude Code `SendMessage`、Codex App 线程）；要留消息编号、要对方回复（`expectsReply`），或宿主没有原生通道时用信箱，跨宿主一律走信箱 | `session-routing` skill |
+| 协作信箱 | 同一台 Mac 上的会话互相发消息、回复；跨宿主（Claude Code ↔ Codex ↔ AGY）走一个私有的本机 bridge | `collab` skill |
+| 会话路由 | 按会话名字联系另一个会话；同宿主默认用宿主自带的通信（Claude Code `SendMessage`、Codex App 线程）；要留消息编号、要对方回复（`expectsReply`），或宿主没有原生通道（含 AGY）时用信箱，跨宿主一律走信箱 | `session-routing` skill |
 | 跨宿主会话委派 | 一句话让当前 Claude Code 创建 Codex 审查会话，或让 Codex 创建 Claude Code 开发会话（只有这两个方向，不做同宿主委派）；默认一个任务、一个新会话的有限授权，结果自动回到发起的会话（见“[委派：从头到尾](#委派从头到尾)”）。Claude Code 里装了 delegate 插件时，“派给 Codex 审查”交给 `delegate:review`、“派给 Codex 执行”交给 `delegate:run`，这里只做后备 | `session-delegation` skill |
-| 运行时管理 | 查看、在你同意后安装本机信箱运行时，接入或移除宿主配置，退役结束的身份 | `collaboration-ops` skill；Claude Code 还有斜杠命令 `/agent-relay:collaboration`：查看运行时状态，经你同意后安装运行时、接入或移除宿主 |
+| 运行时管理 | 查看、在你同意后安装本机信箱运行时，接入或移除宿主配置，退役结束的身份 | `collaboration-ops` skill（Codex／AGY 通用）；Claude Code 还有斜杠命令 `/agent-relay:collaboration`：查看运行时状态，经你同意后安装运行时、接入或移除宿主 |
 
 ## 需要什么
 
@@ -43,7 +43,7 @@ agent-relay 只做一件事：让同一台 Mac 上的 Claude Code 与 Codex 会�
   （macOS 自带的 `/usr/bin/python3` 3.9 可用，3.9、3.10、3.14 都跑过全部测试）。
 - agent-relay 的命令用宿主条目里固定的那个 node，不受当前 shell 的 PATH 影响；它低于 22.5.0 时直接拒绝
   （`node-too-old`），不会动宿主。选取顺序见[运行时说明](plugins/agent-relay/references/collaboration-runtime.md)。
-- Claude Code 和／或 Codex（App 或 CLI）。
+- Claude Code、Codex（App 或 CLI）和／或 Antigravity（AGY）。
 - 可选：terminal-notifier（`brew install terminal-notifier`）。不装的话，多数 Mac 上的通知会被悄悄丢掉，
   见“[没看到通知](#常见问题与故障处理)”。
 
@@ -65,16 +65,24 @@ codex plugin marketplace add haigeerlab/agent-relay --ref v0.12.0
 codex plugin add agent-relay@agent-relay-marketplace
 ```
 
-开发时也可以把上面的 `haigeerlab/agent-relay` 换成本地克隆的路径。两个宿主都要互通时，两边都装上。
+Antigravity（AGY）：
+
+```bash
+agy plugin install <本地克隆>/plugins/agent-relay
+```
+
+（或将 `plugins/agent-relay` 链接／复制到 `~/.gemini/config/plugins/agent-relay`，清单位于 `plugins/agent-relay/.antigravity-plugin/plugin.json`。）AGY 通过插件根目录的 `mcp_config.json` 自动挂载 `agent-relay` MCP（经 `${PLUGIN_ROOT}/hooks/agy_mcp_server.py` 拉起共享运行时，与 Claude Code／Codex 共用同一个 `BRIDGE_DB_PATH`）。**若你曾从 `migrated-settings` 迁移过配置，请停用其中重复的旧 `relay` MCP**，避免两个信箱服务冲突。
+
+开发时也可以把上面的 `haigeerlab/agent-relay` 换成本地克隆的路径。多个宿主都要互通时，各宿主都装上。
 
 ### 2. 初始化：对会话说“检查一下 agent-relay 状态”
 
-装上插件只会加载 skill 和命令，**不会**自动创建运行时，也不会改宿主配置。说了这句话后，agent 先只读检查，
+装上插件只会加载 skill、命令或插件内置 `mcp_config.json`，**不会**自动创建运行时，也不会改 Claude / Codex 的用户级宿主配置。说了这句话后，agent 先只读检查，
 告诉你需要做哪几步，每一步都等你同意：
 
 1. 安装私有运行时：用插件自带、已核对哈希的 bridge 副本，在 `~/.agent-relay/runtime/` 构建运行时和私有邮箱（目录仅自己可读写）。
    不需要 git；`npm` 依赖仍按锁文件从 npm 源安装，所以这一步需要联网。
-2. 接入宿主：给 Claude Code 注册用户级 MCP 服务 `agent-relay`，或在 Codex 配置里追加 `[mcp_servers.agent_relay]`。
+2. 接入宿主：给 Claude Code 注册用户级 MCP 服务 `agent-relay`，或在 Codex 配置里追加 `[mcp_servers.agent_relay]`；AGY 已随插件 `mcp_config.json` 自动挂载 `agent-relay` MCP，只需确保本机运行时已安装并重启会话。
    Codex 接入时会给 10 个信箱工具写 `approval_mode = "approve"`（读信、回复、确认不弹卡），
    执行时会列出写进 `~/.codex/config.toml` 的这 10 张审批表（`[mcp_servers.agent_relay.tools.<工具>]`）；
    已安装的用 `install-codex --approve-mailbox-tools` 补上，补的时候只列补上的。
@@ -98,7 +106,7 @@ Claude Code 里 10 个信箱工具默认每次调用都弹确认。想一次性�
 
 对会话说“**加入本机联调并允许唤醒，名字用 X**”。
 
-- 不说“允许唤醒”，别的会话发来消息时它不会被叫醒，要自己查收件箱。
+- 不说“允许唤醒”，别的会话发来消息时它不会被叫醒，要自己查收件箱。Antigravity（AGY）第一版不支持后台自动唤醒，`bridge_register` 一律使用 `wake: null`（不传 `wake: "auto"`、`host` 或 `desktop`），见[宿主差异](docs/host-differences.md) `H28`。
 - 任何权限模式都能加入，包括 Claude 的 auto 模式；例外是 **Bypass permissions**，它会把来信提醒扣到过期
   （见“[授权与安全](#授权与安全)”）。
 - 名字被一个已经停止的旧会话占着时，换一个名字最省事。一定要用原名：先问“有哪些会话”，确认占着它的会话是 `stopped`，
@@ -335,6 +343,7 @@ Claude 桌面应用会在会话空闲时停掉它的进程。消息照旧排队�
 - **ChatGPT 刚重启、还没打开的任务报 `not-loaded`**（0.8.3），不会报等待状态。
 - **Codex 的等待状态只在真实宿主上核对过运行命令批准和提问**（0.8.4）：改文件、权限申请、MCP 工具提问只有单元测试。
 - **已经开着的请求不会自动关闭**（0.8.0）：要由收件方用 `alsoAnswers` 或发件方用 `withdraws` 清理；以结果里的 `closed` 为准。
+- **Antigravity（AGY）第一版只支持 `wake: null`（不支持后台自动唤醒）**（0.12.0）：其他会话在 `bridge_agents` 中看到的 AGY 身份 `host` 为 `null`、`presence.state` 为 `unknown`、`wake` 为 `null`；发给 AGY 的消息仅入箱不触发唤醒或桌面通知，需由用户在 AGY 会话中主动读取 `bridge_inbox`（见[宿主差异](docs/host-differences.md) `H28`）。
 - **还没在真实宿主上用 launchd 实测**（0.9.0）。
 
 ## 不做什么
@@ -379,6 +388,7 @@ Claude Code 会话在**启动时**定下用哪一份插件，之后一直用这�
   `claude plugin update --scope user agent-relay@agent-relay-marketplace`。不带 `--scope` 时这条命令只更新“当前目录”
   那条项目级记录，不更新用户级安装。之后新开会话。
 - **Codex**：更新插件后用 ⌘Q 完全退出 ChatGPT 应用再打开，已经打开的线程才会连上新版。
+- **Antigravity（AGY）**：更新本地克隆后运行 `agy plugin install <本地克隆>/plugins/agent-relay` 刷新已安装副本并重开会话（若使用目录软链则重开会话即可）。若曾从 `migrated-settings` 迁移，请停用其中重复的旧 `relay` MCP。
 
 `python3 -B <插件目录>/hooks/native_collaboration_runtime.py doctor` 的 `claude-plugin` 一项会核对新会话会加载的那份
 副本的版本（读副本里的 `plugin.json`，不看 `claude plugin list` 显示的版本），不一致时给出要执行的命令。
@@ -441,7 +451,8 @@ agent 会先问你，在你关掉所有正在用信箱的会话后再执行 `pyt
 4. 移除运行时：`python3 -B <插件目录>/hooks/native_collaboration_runtime.py uninstall --confirm`。只删构建产物，`mailbox/`（消息历史和备份）
    和 `data/` 保留；以后再 `install` 会围绕它们重建。
 5. 卸载插件：`claude plugin uninstall agent-relay@agent-relay-marketplace`；
-   `codex plugin remove agent-relay@agent-relay-marketplace`。
+   `codex plugin remove agent-relay@agent-relay-marketplace`；
+   `agy plugin uninstall agent-relay`（Antigravity）。
 6. 再跑一次 `doctor`（卸载插件前跑也可以）：宿主未接入、运行时已卸载并给出历史所在路径。
 
 不再需要消息历史时，删除 `~/.agent-relay/` 由你自己来做。旧版本在信箱目录留下的 `codex-gate.off` 已不再使用，
@@ -460,9 +471,10 @@ agent 会先问你，在你关掉所有正在用信箱的会话后再执行 `pyt
 ```bash
 claude plugin list --json | python3 -c 'import json,sys; ps=[p for p in json.load(sys.stdin) if p.get("id","").startswith("agent-relay@") and p.get("enabled")]; p=next((p for p in ps if p.get("scope")=="user"), ps[0] if ps else {}); print(p.get("readFromFolder") or p.get("installPath") or "")'
 codex plugin list --json | python3 -c 'import json,sys; print(next((p["source"]["path"] for p in json.load(sys.stdin).get("installed",[]) if p.get("name")=="agent-relay" and p.get("enabled") and (p.get("source") or {}).get("path")), ""))'
+agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for r in json.load(sys.stdin) if isinstance(r,dict) and r.get("name")=="agent-relay" and r.get("enabled") and r.get("path")), ""))'
 ```
 
-第一条用于 Claude Code，第二条用于 Codex；两个都装了时，任选一个打印出来的目录即可。让 agent 去做时不用管这一步，
+第一条用于 Claude Code，第二条用于 Codex，第三条用于 Antigravity（AGY）；装了多个宿主时，任选一个打印出来的目录即可。让 agent 去做时不用管这一步，
 技能会自己找到插件目录。
 
 ### 换一个状态目录
@@ -505,7 +517,7 @@ python3 -B <插件目录>/hooks/state_migration.py migrate --confirm
 
 | 术语 | 意思 |
 |---|---|
-| 宿主 | 会话跑在哪个应用里：Claude Code（CLI 或桌面应用）或 Codex（ChatGPT 应用或 CLI） |
+| 宿主 | 会话跑在哪个应用里：Claude Code（CLI 或桌面应用）、Codex（ChatGPT 应用或 CLI）或 Antigravity（AGY） |
 | 信箱 | 本机的一个私有 SQLite 邮箱，所有经 agent-relay 的消息都存在这里，在 `~/.agent-relay/runtime/mailbox/` |
 | bridge | 每个会话里连着信箱的那个 MCP 服务（`agent-relay`），提供 10 个 `bridge_*` 工具，负责投递和唤醒 |
 | 运行时 | `~/.agent-relay/runtime/` 下构建好的 bridge 程序和信箱；`install`／`upgrade` 管它 |

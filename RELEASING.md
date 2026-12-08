@@ -5,7 +5,7 @@
 
 ## 版本号
 
-- 插件版本按 semver，与 Spec Guard 无关；Claude 与 Codex 两份清单的版本必须一致。
+- 插件版本按 semver，与 Spec Guard 无关；Claude、Codex 与 Antigravity（AGY）三份清单的版本必须一致。
 - 接口版本在 `plugins/agent-relay/interface.json`，与插件版本分开：删除或改名工具、字段、状态、命令，或收窄已接受的
   输入，是不兼容改动，接口主版本加一；只增加内容时次版本加一（见 [接口文档](docs/collaboration-interface.md) §1）。
   接口主版本变动前先和 Spec Guard 的负责人确认它接受的范围（目前 `>=1.0,<3.0`）。
@@ -24,7 +24,8 @@
 一个 PR，标题形如 `chore(release): agent-relay 0.x.y（接口 2.0，信箱 schema 5，委派库 schema 3）`，只改这些（提交与 PR 标题的类型
 只能是 feat、fix、docs、chore、test、ci、refactor，hub 的 `commit-format` 规则会拦下 `release:` 这类前缀）：
 
-- `plugins/agent-relay/.claude-plugin/plugin.json` 与 `plugins/agent-relay/.codex-plugin/plugin.json` 的 `version`；
+- `plugins/agent-relay/.claude-plugin/plugin.json`、`plugins/agent-relay/.codex-plugin/plugin.json` 与
+  `plugins/agent-relay/.antigravity-plugin/plugin.json` 的 `version`（且 AGY manifest 仅使用规范允许的顶层字段）；
 - bridge 的运行时文件有改动时，把 bridge 的版本号（`bridge/src/version.ts`、`bridge/package.json`、`bridge/package-lock.json`
   的两处 `version`）也改成这一版的版本号，并跑 `python3 scripts/bridge-manifest.py`；`agent-relay --version` 和 MCP 报的版本
   就是“运行时来自哪一版”。只改 hooks、skills、文档的发版不改它，免得逼着升级运行时；测试要求它不高于 `plugin.json`
@@ -78,7 +79,8 @@ JSON：`{"schema": "agent-relay.release/v1", "step", "version", "status", ...}`�
      （模块 `post-090-docs` D258）。
    - Codex：先把 `config.toml` 备份到本机记录目录，只把 `[marketplaces.agent-relay-marketplace]` 的 `ref` 一行改成
      `v0.x.y`（段缺失或 `ref` 不唯一时拒绝，文件不动；本地路径来源不改），再 `codex plugin add agent-relay@agent-relay-marketplace`。
-   - 最后把两个宿主正在用的副本逐个文件和 `MANIFEST.json` 比对，有缺、多、不同的文件就报 `failed` 并列出来。终端输出可能
+   - Antigravity（AGY）：在发布提交上运行 `agy plugin validate --json ./plugins/agent-relay`（确认 0 个错误），并通过 `agy plugin install <本地克隆>/plugins/agent-relay` 更新 `~/.gemini/config/plugins/agent-relay` 后重开 AGY 会话（提醒从 `migrated-settings` 迁移的用户停用重复的旧 `relay` MCP）。
+   - 最后把各宿主正在用的副本逐个文件和 `MANIFEST.json` 比对，有缺、多、不同的文件就报 `failed` 并列出来。终端输出可能
      乱序，以安装后的文件为准。
 2. `python3 scripts/release.py upgrade --version 0.x.y`：`check` 判定不用升级运行时（只改 hooks、skills、文档，或 bridge 里只改
    测试、文档）时直接跳过。要升级时，**先由用户关掉所有用到信箱的会话**（Claude Code 会话，并用 ⌘Q 退出 ChatGPT）；命令从不
