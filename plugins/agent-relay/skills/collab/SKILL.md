@@ -39,7 +39,7 @@ description: 加入本机 Claude Code／Codex 联调、查看联调消息与已�
    默认（不绑定唤醒）的调用，参数名照抄：
    - Claude Code：`bridge_register({"agent": "<名字>", "wake": null})`
    - Codex：`bridge_register({"agent": "<名字>", "wake": null, "host": {"app": "codex", "sessionId": "<CODEX_THREAD_ID>"}})`
-   - Antigravity（AGY）：`bridge_register({"agent": "<名字>", "wake": null})`（第一版不支持后台自动唤醒，仅在当前轮次通过 `bridge_inbox` / `bridge_wait` 主动读取与确认）
+   - Antigravity（AGY）：`bridge_register({"agent": "<名字>", "wake": null})`（AGY 不支持由对端直接 Push 唤醒；用户明确要求“开启实时接听 / 等待联调消息”时，按下方“AGY 实时接听（按需后台监听）”挂起本会话只读后台监听，否则仅在当前轮次通过 `bridge_inbox` / `bridge_wait` 主动读取与确认）
 3. 注册后调用 `bridge_inbox` 和 `bridge_agents`，只报告可读名称、宿主、项目简称和真实状态。
 4. Claude Code 会话第一次加入时，告诉用户：可以一次性放行 10 个信箱工具，免得每个工具都弹一次确认；
    `python3 -B "$ROOT/hooks/native_collaboration_adapters.py" claude-allow-rules` 会打印要加进 `~/.claude/settings.json`
@@ -185,6 +185,16 @@ bridge 尝试过桌面通知，macOS 可能没显示，不要说成用户已经�
 结果里 `readRecorded: false` 表示这次读取没有算作已读：读的是别人的身份（不影响对方的投递和唤醒），或读的是自己
 的名字但 bridge 重启后还没重新注册——后一种照 `readNote` 用 `bridge_register` 重新注册本会话的名字，再读一次；
 不读第二次的话，这次读取不算数，5 分钟后发件方和用户会看到“送达存疑”（accepted-unread-notice，审查 #135 补充）。
+
+### AGY 实时接听（按需后台监听）
+
+仅在 Antigravity（AGY）会话中且用户明确要求“开启接听 / 实时唤醒 / 继续接听”时使用（不改动共享运行时，也不跨会话远程开启）：
+
+1. **避免重复挂起**：挂起前先检查当前会话运行中的后台任务；若已有同一身份的 `agy_inbox_watch.py` 在跑且参数一致，直接复用，不要同时挂两个监听任务；需要更换 `--thread` 或时长时，先停掉旧任务再挂新的。
+2. **后台启动只读监听**：用本 skill 内的插件根目录片段找到 `$ROOT` 后，后台运行固定可执行路径：
+   `"$ROOT/hooks/agy_inbox_watch.py" --agent <名字> --timeout <秒>`（默认 `1800` 秒即 30 分钟，用户要求更长可按需设至 `7200` 秒；可用 `AGENT_RELAY_AGY_WATCH_TIMEOUT` 覆盖默认，也可用 `--thread <id>` 过滤；首次运行需用户授权，可精确 Always Allow 该脚本路径）。启动转为后台任务后**立即结束本轮进入空闲**，绝不轮询。
+3. **唤醒后防死循环护栏**：后台任务退出输出 `event: "message"`（只含元数据、不含正文）时，调用 `bridge_inbox` 读全正文并按对方要求处理。**只有本轮全部未读已处理并调用 `bridge_ack`（`remainingUnread == 0`）后**，才自动重挂新一轮监听；只要还有消息因需等用户审批而未 `ack`，就停下请示用户，**绝不自动重挂**（避免未 ack 消息导致毫秒级死循环）；若确需带着未 ack 历史继续听后续消息，必须显式传入 `--after-id <最大已见id>`。
+4. **超时与停止**：任务输出 `event: "timeout"` 时干净停下并告知用户（不自动续挂，避免无意义唤醒），用户说“继续接听”再复用原身份重挂；用户说“停止接听”时立即结束该后台监听任务。
 
 ## 与同宿主原生通信的边界
 

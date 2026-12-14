@@ -105,7 +105,7 @@ file; Codex is pre-approved when attached.
 Tell the session "**join local collaboration and allow wake, use the name X**" (in Chinese: "加入本机联调并允许唤醒，名字用 X";
 any language works).
 
-- Without "allow wake", the session is not woken when another session sends it a message; it has to check its inbox. In Antigravity (AGY) v1, background wake is not supported, so `bridge_register` always uses `wake: null` (do not pass `wake: "auto"`, `host`, or `desktop`); see [Host differences](docs/host-differences.md) `H28` (in Chinese).
+- Without "allow wake", the session is not woken when another session sends it a message; it has to check its inbox. In Antigravity (AGY), `bridge_register` always uses `wake: null` (do not pass `wake: "auto"`, `host`, or `desktop`); to receive messages in real time, tell the AGY session "**turn on live listening**" so it watches the mailbox read-only in the background via `<plugin dir>/hooks/agy_inbox_watch.py` and wakes automatically when new mail arrives (see [Host differences](docs/host-differences.md) `H28`, in Chinese).
 - Any permission mode can join, including Claude's auto mode; the exception is **Bypass permissions**, which holds
   incoming pings until they expire (see "[Authorization and safety](#authorization-and-safety)").
 - When the name is held by an old session that has stopped, choosing another name is simplest. To keep the original
@@ -151,6 +151,12 @@ Just say it in natural language; no tool names or internal IDs to remember:
 
 - "Join local collaboration", "show collaboration messages", "which sessions are there" → join the mailbox, read the
   inbox and the directory.
+- (Antigravity only) "Turn on live listening", "listen for 2 hours", "resume listening", "stop listening" → runs the
+  read-only watcher (`<plugin dir>/hooks/agy_inbox_watch.py`; 30 min default, up to 2 hours, override default with
+  `AGENT_RELAY_AGY_WATCH_TIMEOUT`) in the background for the current AGY session. Uses zero tokens while idle, wakes
+  automatically when mail arrives, resumes only after all messages are handled and acknowledged (pausing if approval is
+  needed), and stops cleanly on timeout until you say "resume listening". Choose **Always Allow** once to approve just
+  that script.
 - "Tell the session of the design project in Codex: the home page draft is at `designs/home.fig`, please confirm" →
   finds the session by name and sends the message; when several sessions share the name you get short ids to choose
   from.
@@ -407,7 +413,7 @@ Only the ones that still apply; what each release said at the time is in [CHANGE
   changes, permission requests and MCP tool questions are covered by unit tests only.
 - **Open requests are not closed automatically** (0.8.0): the recipient closes them with `alsoAnswers`, or the sender
   with `withdraws`; trust `closed` in the result.
-- **Antigravity (AGY) v1 supports only `wake: null` (no background wake)** (0.12.0): other sessions see `host: null`, `presence.state: "unknown"`, and `wake: null` for an AGY identity in `bridge_agents`; messages sent to AGY sit in the mailbox without waking the session or showing a desktop notice until the user asks the AGY session to read `bridge_inbox`. See [Host differences](docs/host-differences.md) `H28` (in Chinese).
+- **Antigravity (AGY) supports real-time wake only via opt-in background watching**: other sessions still see `host: null`, `presence.state: "unknown"`, and `wake: null` for an AGY identity in `bridge_agents`, and `bridge_send` still warns that the recipient is not bound for wake (normal when AGY is actively watching — **do not resend**). An AGY session that has not started watching, timed out, or gone idle cannot be cold-woken externally; switch to it and say "resume listening" or "show collaboration messages". See [Host differences](docs/host-differences.md) `H28` (in Chinese).
 - **launchd has not been tried on the real host yet** (0.9.0).
 
 ## What it does not do
