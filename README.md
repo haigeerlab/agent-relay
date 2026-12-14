@@ -106,7 +106,7 @@ Claude Code 里 10 个信箱工具默认每次调用都弹确认。想一次性�
 
 对会话说“**加入本机联调并允许唤醒，名字用 X**”。
 
-- 不说“允许唤醒”，别的会话发来消息时它不会被叫醒，要自己查收件箱。Antigravity（AGY）第一版不支持后台自动唤醒，`bridge_register` 一律使用 `wake: null`（不传 `wake: "auto"`、`host` 或 `desktop`），见[宿主差异](docs/host-differences.md) `H28`。
+- 不说“允许唤醒”，别的会话发来消息时它不会被叫醒，要自己查收件箱。Antigravity（AGY）的 `bridge_register` 一律使用 `wake: null`（不传 `wake: "auto"`、`host` 或 `desktop`）；需要实时收信时可在该 AGY 会话里说“**开启实时接听**”，由会话后台挂起只读监听脚本 `<插件目录>/hooks/agy_inbox_watch.py` 并在来信时自动醒来（见[宿主差异](docs/host-differences.md) `H28`）。
 - 任何权限模式都能加入，包括 Claude 的 auto 模式；例外是 **Bypass permissions**，它会把来信提醒扣到过期
   （见“[授权与安全](#授权与安全)”）。
 - 名字被一个已经停止的旧会话占着时，换一个名字最省事。一定要用原名：先问“有哪些会话”，确认占着它的会话是 `stopped`，
@@ -141,6 +141,7 @@ Claude Code 里 10 个信箱工具默认每次调用都弹确认。想一次性�
 直接用自然语言说，不需要记工具名或内部 ID：
 
 - “加入本机联调”“查看联调消息”“现在有哪些会话” → 加入信箱、看收件箱和通讯录。
+- （Antigravity 专属）“开启实时接听”“接听 2 小时”“继续接听”“停止接听” → 在当前 AGY 会话后台挂起只读监听（`<插件目录>/hooks/agy_inbox_watch.py`，默认 30 分钟、上限 2 小时，可用环境变量 `AGENT_RELAY_AGY_WATCH_TIMEOUT` 覆盖默认）；等待期 0 token，来信自动唤醒读信并在全部 ack 后自动续听，未 ack 等审批的消息会停下等你确认，超时后说“继续接听”即可重挂。首次弹出权限时点一次 **Always Allow** 即可精确放行该脚本。
 - “告诉 Codex 里设计项目的那个会话：首页稿子在 `designs/home.fig`，请确认” → 按名字找到会话并发消息；
   有同名会话时会给出短编号让你选。
 - “回复一下刚才那个会话” → 回复最近的来信。
@@ -343,7 +344,7 @@ Claude 桌面应用会在会话空闲时停掉它的进程。消息照旧排队�
 - **ChatGPT 刚重启、还没打开的任务报 `not-loaded`**（0.8.3），不会报等待状态。
 - **Codex 的等待状态只在真实宿主上核对过运行命令批准和提问**（0.8.4）：改文件、权限申请、MCP 工具提问只有单元测试。
 - **已经开着的请求不会自动关闭**（0.8.0）：要由收件方用 `alsoAnswers` 或发件方用 `withdraws` 清理；以结果里的 `closed` 为准。
-- **Antigravity（AGY）第一版只支持 `wake: null`（不支持后台自动唤醒）**（0.12.0）：其他会话在 `bridge_agents` 中看到的 AGY 身份 `host` 为 `null`、`presence.state` 为 `unknown`、`wake` 为 `null`；发给 AGY 的消息仅入箱不触发唤醒或桌面通知，需由用户在 AGY 会话中主动读取 `bridge_inbox`（见[宿主差异](docs/host-differences.md) `H28`）。
+- **Antigravity（AGY）只能通过“按需挂起只读监听”实现实时唤醒**：其他会话在 `bridge_agents` 中看到的 AGY 身份 `host` 为 `null`、`presence.state` 为 `unknown`、`wake` 为 `null`，给 AGY 发信时仍会看到“对方未绑定唤醒”的提示（若对方已开启实时接听属正常，**不要重发**）；未开启接听或监听超时/已休眠的 AGY 会话无法从外部冷启动唤醒，需切到该会话说“继续接听”或“查看联调消息”（见[宿主差异](docs/host-differences.md) `H28`）。
 - **还没在真实宿主上用 launchd 实测**（0.9.0）。
 
 ## 不做什么
