@@ -201,7 +201,7 @@ test("a schema-8 mailbox gains explicit_wake with default 1 (never held) and kee
     const job = migrated.database.prepare("SELECT agent, state, explicit_wake FROM wake_jobs WHERE message_id = ?").get(message.id);
     assert.ok(job);
     assert.deepEqual({ ...job }, { agent: "b", state: "pending", explicit_wake: 1 });
-    assert.equal(schemaVersion(migrated.database), 9);
+    assert.equal(schemaVersion(migrated.database), SCHEMA_VERSION);
   } finally { migrated.close(); }
 });
 

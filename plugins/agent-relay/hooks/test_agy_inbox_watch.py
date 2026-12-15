@@ -371,6 +371,35 @@ console.log(JSON.stringify({ bcastId: mBcast.id, directId: mDirect.id }));
         self.assertEqual(second["id"], ids["directId"])
         self.assertEqual(second["threadId"], "th-9")
 
+    def test_schema10_mailbox_remains_readable(self):
+        create_schema9_mailbox(self.database, truncate_wal=True)
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            conn.executescript(
+                """
+                PRAGMA user_version = 10;
+                CREATE TABLE memos (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    project TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'open',
+                    priority TEXT NOT NULL DEFAULT 'normal',
+                    source_msg_id INTEGER,
+                    from_session TEXT,
+                    notes TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                INSERT INTO messages (from_agent, to_agent, body, created_at)
+                VALUES ('peer-a', 'agy-a', 'hello v10', '2026-12-15T00:00:00Z');
+                """
+            )
+            conn.commit()
+        self.database.chmod(0o600)
+        hit = agy_inbox_watch.check_once(self.database, "agy-a", now_ms=1_000_000)
+        self.assertIsNotNone(hit)
+        assert hit is not None
+        self.assertEqual(hit["fromAgent"], "peer-a")
+
 
 if __name__ == "__main__":
     unittest.main()
