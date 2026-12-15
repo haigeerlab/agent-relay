@@ -2,9 +2,7 @@
 
 [简体中文](README.md) | English
 
-Lets Claude Code, Codex, and Antigravity (AGY) sessions on **the same Mac** pass messages to each other, find each other
-by name, and, within a limited authorization you give, create and continue review or development sessions (cross-host
-delegation is Claude Code ↔ Codex only and is frozen). No copying and pasting between sessions, and no workflow plugin required.
+Lets Claude Code, Codex, and Antigravity (AGY) sessions on **the same Mac** pass messages to each other, find each other by name, and record cross-project follow-up items in a minimal local memo notebook (`agent-relay memo`). No copying and pasting between sessions, and no workflow plugin required.
 
 agent-relay started as an optional collaboration feature of [Spec Guard](https://github.com/haigeerlab/spec-guard-plugin)
 and is now a standalone plugin: a project that only needs its sessions to talk to each other (a design project, for
@@ -22,10 +20,8 @@ example) needs nothing else.
 
 | Capability | Description | Entry point |
 |---|---|---|
-| Collaboration mailbox | Sessions on the same Mac send and reply to messages; across hosts (Claude Code ↔ Codex ↔ AGY) they go through a private local bridge | `collab` skill |
-| Session routing | Reach another session by its name; on the same host the host's own messaging is the default (Claude Code `SendMessage`, Codex App threads); the mailbox is used when you need a message id, need an answer (`expectsReply`), or the host has no native channel (including AGY), and always across hosts | `session-routing` skill |
-| Cross-host session delegation | One sentence makes the current Claude Code create a Codex review session, or Codex create a Claude Code development session (only these two directions; no same-host delegation); by default a limited authorization for one task in one new session, with the result coming back to the session that asked (see "[Delegation end to end](#delegation-end-to-end)"). When the delegate plugin is installed in Claude Code, "send it to Codex for review" goes to `delegate:review` and "have Codex do it" to `delegate:run`; this is only the fallback | `session-delegation` skill |
-| Runtime management | Inspect and, with your consent, install the local mailbox runtime, attach or detach host configuration, retire identities that ended | `collaboration-ops` skill (Codex and AGY); Claude Code also has the slash command `/agent-relay:collaboration`: shows the runtime status and, with your consent, installs the runtime or attaches or removes host entries |
+| Collaboration mailbox & memos | Sessions on the same Mac send and reply to messages; across hosts (Claude Code ↔ Codex ↔ AGY) they go through a private local bridge, with `agent-relay memo` CLI for cross-project follow-ups | `collab` skill |
+| Runtime management | Inspect and, with your consent, install the local mailbox runtime, attach or detach host configuration, retire identities that ended | `/agent-relay:collaboration` command and [collaboration-guide.md](plugins/agent-relay/references/collaboration-guide.md) |
 
 ## Requirements
 
@@ -160,10 +156,7 @@ Just say it in natural language; no tool names or internal IDs to remember:
 - "Tell the session of the design project in Codex: the home page draft is at `designs/home.fig`, please confirm" →
   finds the session by name and sends the message; when several sessions share the name you get short ids to choose
   from.
-- "Reply to that session" → replies to the most recent message.
-- "Create a Codex review of these changes" → creates a read-only review session; the result comes back to the current
-  session (see "[Delegation end to end](#delegation-end-to-end)").
-- "Continue that session", "stop that review" → second round in the same session, stop.
+- "Reply to that session" → replies to the most recent message; capture cross-project follow-up tasks directly via `~/.agent-relay/bin/agent-relay memo from-msg <id>` (0 extra MCP schemas).
 - "Which of my requests has nobody answered", "who am I waiting for" → the requests sent through the mailbox and
   marked as expecting a reply (`expectsReply`) that have no reply yet, oldest first, each with how long it has waited
   and the recipient's state (`bridge_outbox` with `awaitingReply`); "who owes a reply", "what do others wait for from
@@ -220,72 +213,6 @@ results are in the [interface document](docs/collaboration-interface.md), §2.1.
 | `bridge_thread` | A whole conversation by thread |
 | `bridge_wait` | Wait in the current turn for a new message, or for one message's outcome |
 
-## Delegation end to end
-
-Delegation means one side opens a new limited session on the other host to do work. Only Claude Code → Codex and
-Codex → Claude Code exist; same-host delegation is refused (`same-host-unsupported`): open a new session on that host
-directly.
-
-### Before you start
-
-- **The session that starts the delegation joins and allows wake first**, so the result comes back to it
-  automatically. When that session has no wake-bound identity (or more than one), the delegation is still created,
-  but its result is marked `recipient-unavailable` and does not wake you; the agent tells you to join first. When
-  that session is in Bypass mode the result is still stored in the mailbox, but Claude Code holds the wake ping until it
-  expires (see "[Authorization and safety](#authorization-and-safety)"); say "show collaboration messages" to see it.
-- **When the target is Claude Code**, the target project must have been trusted, and its `.claude/settings.json` or
-  `.claude/settings.local.json` needs an allow for the 10 mailbox tools (`mcp__agent-relay__bridge_*`). The user-level
-  `~/.claude/settings.json` alone does not count, because a delegated session reads only the project's two settings
-  files by default, unless you use "load my user environment" below. A read-only review needs no extra allow for
-  `Read`/`Grep`/`Glob`; development additionally needs `Edit`, `Write` and `Bash(...)` rules that fit the task.
-  agent-relay reads and reuses these project-level rules but never writes them.
-- To check beforehand, ask "check the permissions for a delegation": the agent runs the read-only `permissions`, which
-  lists the allow rules needed, the settings files actually read and what is missing, and writes nothing.
-
-### How a delegation goes
-
-1. You say "create a Codex review of these changes". That sentence is itself the authorization for one task in one
-   session.
-2. The agent shows a **non-blocking creation notice**: target host, project short name, baseline short id, permission
-   (`safe-review`, read-only, by default), count 1 and expiry (8 hours by default), and creates it without asking
-   again. To be asked every time, say "ask me before every start".
-3. The target session works in its own host; when it needs a permission its own settings lack, it asks you as usual.
-4. When done, the target sends a short result through the mailbox to the session that asked, which is woken and reads
-   it. `resultDelivery` of `enqueued` means only that it was written to the mailbox, not that your side has read it;
-   `pending`, `missing`, `unverified` and `recipient-unavailable` each mean something else, and the agent reports them
-   as they are.
-5. Afterwards you can say "continue that session" (a second round in the same session), "how is that review doing" or
-   "stop that review". When names clash, the agent shows a short distinguishing id to choose.
-
-Two permission levels: `safe-review` (the default) only reads the chosen project and diff and runs local read-only
-checks; `bounded-development` writes source and runs checks only in a clean, separate worktree you choose. Push,
-merge, release, remote tracker writes, deletion and global configuration each need a separate authorization.
-
-### When delegation is held
-
-When a prerequisite is missing, delegation does not start a half-working session: it shows `held` and the smallest
-next step. agent-relay does not change your settings, accept trust for you or switch to bypass; fix it and ask again.
-
-| Shown | Cause | Fix |
-|---|---|---|
-| `held/project-allow-rules` | The target project lacks the allow rules for the mailbox tools | Add the rules it lists to the target project's `.claude/settings.json` or `.claude/settings.local.json` |
-| `held/project-trust` | You have not trusted the target project in Claude Code yet | Open the project in Claude Code and choose "Yes" in the trust dialog |
-| `held/mcp-project-approval` | The target project has not accepted this temporary MCP yet | Approve it in Claude Code as prompted |
-| `held/host-permission-prompt` | The host still wants a manual permission decision | Handle that permission as prompted |
-| `held/identity-retired` | The mailbox identity of a Codex delegation was retired, so a follow-up's result could not come back; nothing was sent | Create a new delegation, or decide whether to restore that name |
-
-### Options
-
-- **Review only some files**: say "review only `src/` and `README.md`"; the scope goes into the session's constraints
-  and the result ends with the files actually read. A Claude Code session also has a hook that refuses reads outside
-  the scope; a Codex session relies on the constraints alone. Read-only reviews only.
-- **Load the user environment** (Codex → Claude Code only, off by default): say "load my user environment" and the
-  delegated Claude Code session brings your own settings, plugins and skills; user-level allow rules then count, and
-  the allow list must include `Skill`; if it is missing you see `held` and the rule to add before anything starts.
-- **Clean up stuck delegation records**: say "clean up stuck delegations"; the agent first lists the records read-only
-  (name, short id, state, whether the host still has it), and only after you confirm marks the ones you chose as
-  cancelled. It changes records only, deletes nothing and touches no host.
-
 ## Troubleshooting
 
 **Mailbox tools fail with `Transport closed`**
@@ -309,9 +236,6 @@ The recipient is in Bypass permissions: Claude Code holds pings for your approva
 approve them. See the first item of "[Authorization and safety](#authorization-and-safety)". A session that has just
 started also holds pings for a few seconds and then releases them; that is not Bypass. The bridge tells the sender only
 after a hold has lasted 90 seconds; do not resend while a message is held.
-
-**A delegation shows `held/...`**
-See "[When delegation is held](#when-delegation-is-held)".
 
 **A Codex session shows `not-loaded`**
 The ChatGPT app has not opened that task since it started. Open it in ChatGPT and the message arrives; it is not a
@@ -367,10 +291,7 @@ Run `doctor` first; it gives a next step for every item. The full troubleshootin
   systems.
 - **Item by item consent**: setting up the runtime, changing host configuration, joining a new identity and widening
   permissions each need your consent.
-- **No automatic changes** to project or global permissions; it does not accept project trust or the first MCP approval
-  for you and does not turn on bypass mode. When a prerequisite is missing it shows `held` and the smallest next step.
-  To avoid repeated permission prompts you can preconfigure project-level allow rules in the target project's
-  `.claude/settings.json` (see "[Delegation end to end](#delegation-end-to-end)").
+- **No automatic changes** to project or global permissions; it does not accept project trust or the first MCP approval for you and does not turn on bypass mode. To reduce repeated prompts, you can preconfigure project-level allow rules (`mcp__agent-relay__bridge_*`) in `.claude/settings.json`.
 - **An identity belongs to the session that registered it**: sending (`from`), ack and the auto-acknowledging
   `bridge_wait` accept only names this session registered, otherwise they refuse with a next step. A Claude session's
   name survives a bridge restart, while a Codex session registers again with the same thread id after a bridge restart.
@@ -481,9 +402,7 @@ of each CHANGELOG entry says whether it is needed.
 
 ### Upgrading the runtime
 
-**Update the plugin first, then the runtime**: a new bridge may move the mailbox to a new schema (0.7.0 moves it to 6),
-which older plugins' hooks cannot read, so retiring and delegation would stop. Update the plugin on both hosts first
-(open new sessions; quit and reopen the ChatGPT app), then upgrade as below.
+**Update the plugin first, then the runtime**: a new bridge may move the mailbox to a new schema, which older plugins' hooks cannot read, so retiring would stop. Update the plugin on both hosts first (open new sessions; quit and reopen the ChatGPT app), then upgrade as below.
 
 When a plugin update brings new bridge runtime code, `status` reports `bridge.current: false` (a bridge change in tests
 or docs only does not count). The agent asks you first, and after you close every session that uses the mailbox it
@@ -526,8 +445,7 @@ After an upgrade each session registers its original name once again (recording 
 
 ## Uninstalling
 
-For a complete uninstall follow this order (the `collaboration-ops` skill asks you at each step); message history is
-kept by default:
+For a complete uninstall follow this order (see [collaboration-guide.md](plugins/agent-relay/references/collaboration-guide.md)); message history is kept by default:
 
 1. Close every session that uses the mailbox (for Claude this means **every** Claude Code session, see step 3).
 2. `python3 -B <plugin dir>/hooks/native_collaboration_runtime.py doctor`: see which hosts are attached.
@@ -578,49 +496,19 @@ let the agent do it you can skip this: the skills find the plugin directory them
 
 ### Using another state directory
 
-The runtime, mailbox, delegation records and migration backups live in `~/.agent-relay/` by default. Setting the
-environment variable `AGENT_RELAY_HOME` (an absolute path; a relative path is an error) moves all of them, and every
-agent-relay command uses that directory; an explicit `--root` or `--state-root` on the command line still wins. Note:
+The runtime and mailbox live in `~/.agent-relay/` by default. Setting the
+environment variable `AGENT_RELAY_HOME` (an absolute path; a relative path is an error) moves them, and every
+agent-relay command uses that directory; an explicit `--root` on the command line still wins. Note:
 attaching a host writes the absolute path resolved at that time into the host configuration, so changing the variable
 later does **not** move hosts already attached; install the runtime under the new directory and attach the hosts again.
 
 ## Relationship with Spec Guard
 
 The two plugins are independent; either can be installed alone. When both are installed, Spec Guard reads
-[`interface.json`](plugins/agent-relay/interface.json) in this plugin's root (interface 2.11; Spec Guard accepts
+[`interface.json`](plugins/agent-relay/interface.json) in this plugin's root (interface 2.14; Spec Guard accepts
 `>=1.0,<3.0` since 0.56.0) to decide whether agent-relay is available, and uses collaboration only through
 agent-relay's skill names; without it, Spec Guard's workflows run as usual and only the steps that need collaboration
 suggest installing it.
-
-### Migrating from Spec Guard's collaboration feature
-
-If you used Spec Guard's built-in collaboration, the old data is in `~/.spec-guard/native-collaboration/` and
-`~/.spec-guard/session-delegation/`. Let the agent follow the migration steps of `collaboration-ops`, or run:
-
-```bash
-python3 -B <plugin dir>/hooks/state_migration.py detect
-python3 -B <plugin dir>/hooks/state_migration.py migrate --confirm
-```
-
-- `detect` is read-only: it lists how much old data there is and what blocks the migration: unfinished delegations, old
-  mailbox servers still running (close or restart those sessions first), the agent-relay runtime not yet installed. A
-  stuck delegation that never started can be let through with `--acknowledge-stale <id>` once you are sure it is no
-  longer needed.
-- `migrate` first backs the old data up to `~/.agent-relay/backups/<time>/`, then copies it into agent-relay and checks
-  every table's count; it only migrates into a fresh agent-relay (empty mailbox) and never merges two mailboxes. One
-  migration at a time; it also refuses while agent-relay's own mailbox server runs (close all sessions first).
-  Everything is prepared beside the target and swapped in whole after the counts match; any failure puts back the state
-  before the migration, and the part that was not swapped in stays in `~/.agent-relay/.state-migration-failed-<time>`
-  for inspection.
-- When a migration is interrupted (process killed, power loss), `detect` reports `interrupted` and `migrate` refuses;
-  close all sessions and run `state_migration.py recover --confirm`, which always returns to the state before the
-  migration; then you can migrate again. None of these directories is deleted automatically.
-- After a successful migration, the replaced target directory (including the mailbox from before the migration) stays
-  in `~/.agent-relay/.state-migration-<time>-<random>/previous-*`, path given as `previous` in the result; delete the
-  whole directory yourself once you are sure the migration is correct.
-- Old directories, host configuration and permission files are never touched; after migrating, attach the new host
-  entries as prompted, remove the old ones with Spec Guard's own uninstall, and change project permission rules to
-  `mcp__agent-relay__bridge_*` by hand. Delete the old directories yourself once you are sure.
 
 ## Glossary
 

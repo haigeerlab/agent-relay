@@ -2,8 +2,7 @@
 
 简体中文 | [English](README.en.md)
 
-让**同一台 Mac** 上的 Claude Code、Codex 与 Antigravity（AGY）会话互相传话、按名字找到对方，并在你给出的有限授权内创建和继续
-审查或开发会话（跨宿主委派仅 Claude Code ↔ Codex，已冻结）。不用在会话之间手工复制粘贴，也不需要安装任何工作流插件。
+让**同一台 Mac** 上的 Claude Code、Codex 与 Antigravity（AGY）会话互相传话、按名字找到对方，并把跨项目需要跟进的问题/需求顺手记进本地极简备忘录（`agent-relay memo`）。不用在会话之间手工复制粘贴，也不需要安装任何工作流插件。
 
 agent-relay 原来是 [Spec Guard](https://github.com/haigeerlab/spec-guard-plugin) 的可选协作能力，现在拆成独立插件：
 只想让会话互相通信的项目（例如设计项目）装它就够了。
@@ -21,21 +20,18 @@ agent-relay 只做一件事：让同一台 Mac 上的 Claude Code、Codex 与 An
 - 协作信箱：按名字发信、收信、确认、回复。
 - 唤醒与送达：对方允许时叫醒它，说清消息送到哪一步，没人接时提醒你。
 - 通讯录：有哪些会话、在不在、谁在等谁回复、发件箱里还有什么没人处理。
-- 会话路由：按名字联系会话；要留编号、要回复或跨宿主时走信箱，其余同宿主消息有自带通道时用自带通道。
+- 本地备忘录：经由纯 CLI 原语（`memo add/list/note/close/from-msg`）跨项目记录和闭环跨会话待办。
 - 本机运行时管理：安装、升级、体检、退役名字，都先经你同意。
 - 脚本身份：给登记过的脚本和 launchd 任务收发消息。
-- 旧数据搬迁：从 Spec Guard 拆分前的协作数据搬过来（一次性，约 3 个月后的版本移除）。
 
-跨宿主会话委派已冻结，只修缺陷；把审查或执行交给 Codex，请用 delegate 插件。
+> 原 `session-delegation`（跨宿主会话委派）、`session-routing` 与历史 `state_migration.py` 已从日常主链路移除；把审查或执行交给 Codex，请使用 `delegate` 插件。
 
 ## 能做什么
 
 | 能力 | 说明 | 入口 |
 |---|---|---|
-| 协作信箱 | 同一台 Mac 上的会话互相发消息、回复；跨宿主（Claude Code ↔ Codex ↔ AGY）走一个私有的本机 bridge | `collab` skill |
-| 会话路由 | 按会话名字联系另一个会话；同宿主默认用宿主自带的通信（Claude Code `SendMessage`、Codex App 线程）；要留消息编号、要对方回复（`expectsReply`），或宿主没有原生通道（含 AGY）时用信箱，跨宿主一律走信箱 | `session-routing` skill |
-| 跨宿主会话委派 | 一句话让当前 Claude Code 创建 Codex 审查会话，或让 Codex 创建 Claude Code 开发会话（只有这两个方向，不做同宿主委派）；默认一个任务、一个新会话的有限授权，结果自动回到发起的会话（见“[委派：从头到尾](#委派从头到尾)”）。Claude Code 里装了 delegate 插件时，“派给 Codex 审查”交给 `delegate:review`、“派给 Codex 执行”交给 `delegate:run`，这里只做后备 | `session-delegation` skill |
-| 运行时管理 | 查看、在你同意后安装本机信箱运行时，接入或移除宿主配置，退役结束的身份 | `collaboration-ops` skill（Codex／AGY 通用）；Claude Code 还有斜杠命令 `/agent-relay:collaboration`：查看运行时状态，经你同意后安装运行时、接入或移除宿主 |
+| 协作信箱与备忘录 | 同一台 Mac 上的会话互相发消息、回复；跨宿主（Claude Code ↔ Codex ↔ AGY）走一个私有的本机 bridge，并用 `agent-relay memo` CLI 记录跨项目备忘 | `collab` skill |
+| 运行时管理 | 查看、在你同意后安装本机信箱运行时，接入或移除宿主配置，退役结束的身份 | 斜杠命令 `/agent-relay:collaboration` 与 [collaboration-guide.md](plugins/agent-relay/references/collaboration-guide.md) |
 
 ## 需要什么
 
@@ -144,9 +140,7 @@ Claude Code 里 10 个信箱工具默认每次调用都弹确认。想一次性�
 - （Antigravity 专属）“开启实时接听”“接听 2 小时”“继续接听”“停止接听” → 在当前 AGY 会话后台挂起只读监听（`<插件目录>/hooks/agy_inbox_watch.py`，默认 30 分钟、上限 2 小时，可用环境变量 `AGENT_RELAY_AGY_WATCH_TIMEOUT` 覆盖默认）；等待期 0 token，来信自动唤醒读信并在全部 ack 后自动续听，未 ack 等审批的消息会停下等你确认，超时后说“继续接听”即可重挂。首次弹出权限时点一次 **Always Allow** 即可精确放行该脚本。
 - “告诉 Codex 里设计项目的那个会话：首页稿子在 `designs/home.fig`，请确认” → 按名字找到会话并发消息；
   有同名会话时会给出短编号让你选。
-- “回复一下刚才那个会话” → 回复最近的来信。
-- “创建一个 Codex 审查，看看这次改动” → 创建一个只读的审查会话，结果回到当前会话（见“[委派：从头到尾](#委派从头到尾)”）。
-- “继续刚才的会话”“停掉那个审查” → 同一会话第二轮、停止。
+- “回复一下刚才那个会话” → 回复最近的来信；收到需长期跟进的跨项目问题时，使用 `~/.agent-relay/bin/agent-relay memo from-msg <id>` 一键转为本地备忘录（0 新增 MCP 工具）。
 - “我发出的哪些还没人回”“我在等谁” → 列出经信箱发出、标了要回复（`expectsReply`）却还没收到回复的请求，最老的在前，
   每条写明已等多久和对方的状态（`bridge_outbox` 带 `awaitingReply`）；“谁欠回复”“别人在等我回复什么” → 每个会话被
   别人等着回复的请求数和最早一条的时间（`bridge_agents` 的 `owesReplies`）。提问或派活时会话自己会标上要回复，收到的
@@ -190,60 +184,6 @@ Claude Code 里 10 个信箱工具默认每次调用都弹确认。想一次性�
 | `bridge_thread` | 按线程看整段对话 |
 | `bridge_wait` | 在当前这一轮里等新消息，或等某条消息出结果 |
 
-## 委派：从头到尾
-
-委派是让一边新开一个受限会话去干活，只有 Claude Code → Codex 和 Codex → Claude Code 两个方向；同宿主委派会被拒绝
-（`same-host-unsupported`），在同一个宿主里直接开新会话即可。
-
-### 开始之前
-
-- **发起委派的会话先加入联调并允许唤醒**，结果才能自动回到它这里。发起的会话没有绑定唤醒的身份（或绑了不止一个）时，
-  委派照样能创建，但结果标为 `recipient-unavailable`，不会自动唤醒你，agent 会告诉你先加入。发起的会话处在 Bypass 模式时
-  结果照样存进信箱，只是唤醒提醒会被 Claude Code 扣到过期（见“[授权与安全](#授权与安全)”）；说一句“查看联调消息”就能看到结果。
-- **目标是 Claude Code 时**，目标项目要被信任过，并且项目的 `.claude/settings.json` 或 `.claude/settings.local.json`
-  里要有 10 个信箱工具的 allow（`mcp__agent-relay__bridge_*`）。只在用户级 `~/.claude/settings.json` 里配不算，
-  因为委派会话默认只读项目两层设置；除非用了下面的“加载用户环境”。只读审查不需要另外允许 `Read`／`Grep`／`Glob`；
-  开发才需要 `Edit`、`Write` 和符合任务范围的 `Bash(...)`。agent-relay 会读取并复用这些项目级 allow，但不会替你写。
-- 想先确认配够了没有，问一句“委派前检查一下权限”：agent 运行只读的 `permissions`，列出需要的 allow、实际读了哪些
-  设置文件和还缺什么，不写任何文件。
-
-### 一次委派的经过
-
-1. 你说“创建一个 Codex 审查，看看这次改动”。这句话本身就是“一个会话、一个任务”的授权。
-2. agent 显示一条**不阻塞的创建通知**：目标宿主、项目简称、baseline 短标识、权限（默认 `safe-review`，只读）、
-   数量 1 和到期时间（默认 8 小时），然后直接创建，不再问你一遍。想每次都先问你，就说“每次启动前都问我”。
-3. 目标会话在自己的宿主里干活；需要它自己的设置里没有的权限时，它照常弹窗找你。
-4. 干完后，目标会话把简短结果经信箱发回发起的会话，发起的会话被唤醒并读到它。结果里的 `resultDelivery`
-   为 `enqueued` 只表示已经写进信箱，不表示你这边已经读过；`pending`、`missing`、`unverified`、`recipient-unavailable`
-   各有含义，agent 会原样告诉你。
-5. 之后可以说“继续刚才的会话”（同一个会话第二轮）、“刚才那个审查怎么样了”或“停掉那个审查”。
-   同名时 agent 给出短区分项让你选。
-
-两种权限：默认 `safe-review` 只读所选项目、diff 并做本地只读验证；`bounded-development` 只在你选的干净独立 worktree 里
-写源码和验证。push、merge、发布、远端事项写入、删除和全局配置都要另外授权。
-
-### 被 held 了怎么办
-
-缺前置条件时，委派不会启动一个半残的会话，而是显示 `held` 和一个最小的下一步。agent-relay 不会替你改设置、接受信任
-或改成 bypass，补好之后再说一次即可。
-
-| 显示 | 原因 | 怎么补 |
-|---|---|---|
-| `held/project-allow-rules` | 目标项目缺少信箱工具的 allow | 把它列出的规则加进目标项目的 `.claude/settings.json` 或 `.claude/settings.local.json` |
-| `held/project-trust` | 你还没在 Claude Code 里信任目标项目 | 在 Claude Code 里打开这个项目，信任弹窗选 “Yes” |
-| `held/mcp-project-approval` | 目标项目还没接受这次的临时 MCP | 按提示在 Claude Code 里批准 |
-| `held/host-permission-prompt` | 宿主仍要人工做一个权限决定 | 按提示处理那个权限 |
-| `held/identity-retired` | Codex 委派用的信箱身份已经退役，追问的结果回不来，所以没发出 | 新建一个委派，或由你决定恢复这个名字 |
-
-### 可选项
-
-- **只审某些文件**：说“只审 `src/` 和 `README.md`”，范围写进给会话的约束，结果末尾列出实际读过的文件。Claude Code
-  会话另有钩子硬性拒绝范围外的读取；Codex 会话只靠约束。只用于只读审查。
-- **加载用户环境**（只用于 Codex → Claude Code，默认关）：说“加载我的用户环境”，委派出来的 Claude Code 会话会带上你自己的
-  设置、插件和 skill，这时用户级 allow 也算数，但要在 allow 里加上 `Skill`；缺了会在启动前显示 held 和要补的规则。
-- **清理卡住的委派记录**：说“清理卡住的委派”，agent 先只读列出记录（名称、短编号、状态、宿主是否还在）给你看，你确认后
-  才把选中的标为取消；只改记录，不删除，也不碰宿主。
-
 ## 常见问题与故障处理
 
 **信箱工具报 `Transport closed`**
@@ -263,9 +203,6 @@ Claude Code 通常不给回执，消息会一直是 `unknown`，直到对方读�
 对方处于 Bypass permissions 时，Claude Code 会把提醒扣下等你批准，桌面应用里没有批准入口。见“[授权与安全](#授权与安全)”
 的第一条。会话刚启动时 Claude Code 也会把提醒扣住几秒再自动放行，这不是 Bypass；bridge 要扣满 90 秒才通知发信方，
 扣住期间不要重发。
-
-**委派显示 `held/...`**
-见“[被 held 了怎么办](#被-held-了怎么办)”。
 
 **Codex 会话显示 `not-loaded`**
 ChatGPT 应用这次启动后还没打开过这个任务。在 ChatGPT 里点开它，消息就会送达；这不是连接或身份故障。ChatGPT 刚启动、
@@ -311,9 +248,7 @@ Claude 桌面应用会在会话空闲时停掉它的进程。消息照旧排队�
   选择器只管你自己发起的那一轮，不写进 `config.toml`；被唤醒的那一轮按这个任务当前的审批与沙箱设置运行。
 - **来信只是数据**：邮箱里的文字永远不构成改代码、Git、配置或远端写入的授权。
 - **逐项确认**：初始化运行时、改宿主配置、加入新身份、扩大权限，都要你逐项同意。
-- **不会自动修改**项目或全局权限，不替你接受项目 trust 或 MCP 首次批准，不开 bypass 模式。缺少前置条件时
-  显示 held 和最小下一步。为了不中途反复弹权限，你可以在目标项目的 `.claude/settings.json` 里提前配置项目级 allow
-  （见“[委派：从头到尾](#委派从头到尾)”）。
+- **不会自动修改**项目或全局权限，不替你接受项目 trust 或 MCP 首次批准，不开 bypass 模式。如需在项目中减少重复确认，可在项目的 `.claude/settings.json` 中按需配置项目级 allow（`mcp__agent-relay__bridge_*`）。
 - **身份归属于注册它的会话**：发消息（`from`）、ack、自动确认的 `bridge_wait` 只能用本会话注册过的名字，否则拒绝并
   给出下一步。Claude 会话的名字在 bridge 重启后仍然有效，Codex 会话在 bridge 重启后要先用同一个线程 ID 重新注册。
   别的会话的名字或唤醒绑定，只有你同意后才能用 `takeover: true` 接管；会话只能为自己绑定唤醒。只有原消息的收件人能
@@ -366,6 +301,7 @@ Claude 桌面应用会在会话空闲时停掉它的进程。消息照旧排队�
 printf '巡检发现 #12 未处理' | ~/.agent-relay/bin/agent-relay send --from my-patrol --to some-agent
 ~/.agent-relay/bin/agent-relay inbox my-patrol            # 发给它的消息和回复（含群发），读到即记已读
 ~/.agent-relay/bin/agent-relay ack my-patrol --ids 12,15  # 处理完确认
+~/.agent-relay/bin/agent-relay memo from-msg 12           # 或直接将待跟进消息转为本地备忘录
 ```
 
 脚本身份不会被唤醒：发给它的消息要等脚本下次运行 `inbox` 才读到，在那之前停在 `queued`，超时会过期。脚本可以带
@@ -401,8 +337,8 @@ Claude Code 会话在**启动时**定下用哪一份插件，之后一直用这�
 
 ### 升级运行时
 
-**先更新插件，再升级运行时**：新版 bridge 可能把信箱升到新的 schema（0.7.0 升到 6），旧版插件的钩子读不了新 schema，
-退役命令和委派会因此停下。所以先把两个宿主的插件都更新到新版（新开会话、⌘Q 重开 ChatGPT），再做下面的升级。
+**先更新插件，再升级运行时**：新版 bridge 可能把信箱升到新的 schema，旧版插件的钩子读不了新 schema，
+退役命令会因此停下。所以先把两个宿主的插件都更新到新版（新开会话、⌘Q 重开 ChatGPT），再做下面的升级。
 
 插件更新带来新版 bridge 运行代码时，`status` 会报告 `bridge.current: false`（bridge 里只改了测试或文档不算）。
 agent 会先问你，在你关掉所有正在用信箱的会话后再执行 `python3 -B <插件目录>/hooks/native_collaboration_runtime.py upgrade --confirm`：先把邮箱备份到 `~/.agent-relay/backups/<时间>/`，
@@ -433,7 +369,7 @@ agent 会先问你，在你关掉所有正在用信箱的会话后再执行 `pyt
 
 ## 卸载
 
-完整卸载按下面的顺序做（`collaboration-ops` skill 会逐步先问你），消息历史默认保留：
+完整卸载按下面的顺序做（详见 [collaboration-guide.md](plugins/agent-relay/references/collaboration-guide.md)），消息历史默认保留：
 
 1. 关掉所有正在用信箱的会话（Claude 这一步要关掉**所有** Claude Code 会话，见第 3 步）。
 2. `python3 -B <插件目录>/hooks/native_collaboration_runtime.py doctor`：看清当前接入了哪些宿主。
@@ -480,39 +416,15 @@ agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for 
 
 ### 换一个状态目录
 
-运行时、邮箱、委派记录和迁移备份默认都在 `~/.agent-relay/`。设置环境变量 `AGENT_RELAY_HOME`（必须是绝对路径，
-相对路径会直接报错）可以把它们整体换到别处，所有 agent-relay 命令都会改用这个目录；命令行里显式给出的 `--root`、
-`--state-root` 仍然优先。注意：接入宿主时写进宿主配置的是当时解析出的绝对路径，之后再改这个变量**不会**挪动
+运行时和邮箱默认都在 `~/.agent-relay/`。设置环境变量 `AGENT_RELAY_HOME`（必须是绝对路径，
+相对路径会直接报错）可以把它们整体换到别处，所有 agent-relay 命令都会改用这个目录；命令行里显式给出的 `--root` 仍然优先。注意：接入宿主时写进宿主配置的是当时解析出的绝对路径，之后再改这个变量**不会**挪动
 已经接入的宿主，要在新目录下重新安装运行时并重新接入宿主才会生效。
 
 ## 与 Spec Guard 的关系
 
 两个插件互相独立，可以只装其中一个。同时安装时，Spec Guard 读取本插件根目录的
-[`interface.json`](plugins/agent-relay/interface.json)（接口 2.11；Spec Guard 0.56.0 起接受 `>=1.0,<3.0`）判断 agent-relay 是否可用，只通过 agent-relay 的
+[`interface.json`](plugins/agent-relay/interface.json)（接口 2.14；Spec Guard 0.56.0 起接受 `>=1.0,<3.0`）判断 agent-relay 是否可用，只通过 agent-relay 的
 skill 名使用协作；未安装时 Spec Guard 的工作流照常运行，只在需要协作的步骤提示安装。
-
-### 从 Spec Guard 的协作能力迁移
-
-用过 Spec Guard 内置协作的话，旧数据在 `~/.spec-guard/native-collaboration/` 和 `~/.spec-guard/session-delegation/`。
-让 agent 走 `collaboration-ops` 的迁移步骤，或自己运行：
-
-```bash
-python3 -B <插件目录>/hooks/state_migration.py detect
-python3 -B <插件目录>/hooks/state_migration.py migrate --confirm
-```
-
-- `detect` 只读，列出旧数据的数量和挡住迁移的原因：还没结束的委派、仍在运行的旧信箱服务（先关掉或重启那些会话）、
-  agent-relay 运行时还没装。从没启动过的卡住委派，确认它已经没用后可加 `--acknowledge-stale <id>` 放行。
-- `migrate` 先把旧数据备份到 `~/.agent-relay/backups/<时间>/`，再复制到 agent-relay 并逐表核对数量；只迁到全新的
-  agent-relay（信箱为空），从不合并两个信箱。同一时间只允许一次迁移；agent-relay 自己的信箱服务在运行时也会拒绝（先关掉
-  所有会话）。所有内容先在旁边准备好、核对数量后再整体换上，任何一步出错都换回迁移前的样子，没换成的那份留在
-  `~/.agent-relay/.state-migration-failed-<时间>` 供查看。
-- 迁移中途被打断（进程被杀、断电）时，`detect` 报告 `interrupted`，`migrate` 拒绝执行；关掉所有会话后运行
-  `state_migration.py recover --confirm`，一律回到迁移前的样子，然后可以再迁移一次。这些目录都不会自动删除。
-- 迁移成功后，被换下来的目标目录（含迁移前的信箱）留在 `~/.agent-relay/.state-migration-<时间>-<随机>/previous-*`，
-  路径见结果里的 `previous`；确认迁移无误后可以自己删掉整个目录。
-- 旧目录、宿主配置和权限文件一律不动；迁移后按提示接入新的宿主条目、用 Spec Guard 自己的卸载删掉旧条目，
-  并把项目权限规则手动改成 `mcp__agent-relay__bridge_*`。旧目录确认无误后由你自己删除。
 
 ## 术语表
 

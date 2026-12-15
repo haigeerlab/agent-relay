@@ -119,24 +119,21 @@ class AllowListTests(PreflightFixture):
     def test_launch_line_puts_the_prompt_first_and_quotes_each_rule(self):
         lines = self.lines()
         launch = next(line for line in lines if line.startswith("claude test session"))
-        self.assertIn('claude "<prompt>" --bg --permission-mode dontAsk --allowedTools <base or routing list>', launch)
+        self.assertIn('claude "<prompt>" --bg --permission-mode dontAsk --allowedTools <base>', launch)
         self.assertTrue(any("the prompt must come first" in line for line in lines))
         base = next(line for line in lines if line.startswith("allow (base)"))
         self.assertIn('"ListAgents" "SendMessage" "mcp__agent-relay__bridge_register"', base)
         self.assertNotIn(",", base, "one quoted argument per rule (cli-reference --allowedTools)")
 
-    def test_routing_list_adds_the_selector_and_the_design_read_rule(self):
+    def test_design_adds_the_read_rule_without_retired_routing(self):
         design = self.tmp / "design project"
         design.mkdir()
         lines = self.lines("--design", str(design))
-        routing = next(line for line in lines if line.startswith("allow (routing)"))
         base = next(line for line in lines if line.startswith("allow (base)"))
-        self.assertTrue(routing.split(None, 2)[2].startswith(base.split(None, 2)[2]))
-        selector = f'"Bash(python3 -B {REPO / "plugins" / "agent-relay" / "hooks" / "session_routing.py"} select *)"'
-        self.assertIn(selector, routing)
-        self.assertIn(f'"Read(/{design.resolve()}/**)"', routing)
+        self.assertNotIn("session_routing.py", base)
+        self.assertIn(f'"Read(/{design.resolve()}/**)"', base)
         without = self.lines()
-        self.assertNotIn("Read(", next(line for line in without if line.startswith("allow (routing)")))
+        self.assertNotIn("Read(", next(line for line in without if line.startswith("allow (base)")))
         self.assertTrue(any("--design" in line and "D9" in line for line in without))
 
 

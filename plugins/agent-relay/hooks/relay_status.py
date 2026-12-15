@@ -14,8 +14,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from native_collaboration_runtime import NativeRuntimeError, StateHomeError, default_root, status  # noqa: E402
 
-SETUP = ("在 Claude Code 运行 /agent-relay:collaboration，或在 Codex 让 collaboration-ops skill "
-         "查看并在你同意后安装运行时")
+SETUP = ("在 Claude Code 运行 /agent-relay:collaboration，或参考 references/collaboration-guide.md "
+         "运行 native_collaboration_runtime.py status 并在你同意后安装运行时")
 # upgrade-recovery: an interrupted swap refuses install; only recover gets the runtime back.
 RECOVER = ("上次升级／重装／回滚中途停止：先关闭所有使用信箱的会话，再运行 "
            "native_collaboration_runtime.py recover --confirm 恢复到之前的运行时")

@@ -595,8 +595,7 @@ def _write_journal(root: Path, journal: dict[str, Any]) -> None:
 
 
 def write_private_json(path: Path, value: dict[str, Any]) -> None:
-    """Write the whole file or nothing: a private temporary file, fsynced, renamed over `path` (also used by
-    state_migration.py for its journal, state-migration-safety D118)."""
+    """Write the whole file or nothing: a private temporary file, fsynced, renamed over `path`."""
     descriptor, temporary = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:

@@ -52,8 +52,6 @@ class NativeCollaborationAdaptersTests(unittest.TestCase):
         self.assertNotIn("never edits", text)
         self.assertIn("agent-relay adds no allow rules", text)
         self.assertIn("only removes the deny rules agent-relay 0.4.0 or earlier wrote", text)
-        migration = (Path(__file__).with_name("state_migration.py")).read_text(encoding="utf-8")
-        self.assertNotIn("never edits", migration)
         self.assertFalse(settings.exists())
         self.assertFalse(settings.parent.exists())
 

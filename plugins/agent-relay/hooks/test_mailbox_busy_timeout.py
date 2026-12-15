@@ -10,8 +10,7 @@ import time
 import unittest
 
 from native_collaboration_retire import _open_read_only
-from native_collaboration_runtime import MAILBOX_BUSY_TIMEOUT
-from session_delegation_backend import _mailbox_connection
+from native_collaboration_runtime import MAILBOX_BUSY_TIMEOUT, open_mailbox_read_only
 
 
 class MailboxBusyTimeoutTests(unittest.TestCase):
@@ -43,7 +42,7 @@ class MailboxBusyTimeoutTests(unittest.TestCase):
         self.assertEqual(MAILBOX_BUSY_TIMEOUT, 5.0)
 
     def test_both_readers_wait_for_a_held_lock(self):
-        for opener in (_open_read_only, _mailbox_connection):
+        for opener in (_open_read_only, open_mailbox_read_only):
             with self.subTest(opener=opener.__name__):
                 self.hold(0.6)
                 started = time.monotonic()

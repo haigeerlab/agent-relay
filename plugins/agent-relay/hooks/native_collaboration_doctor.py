@@ -24,7 +24,6 @@ from typing import Any, Callable, Iterable
 
 from native_collaboration_adapters import CLAUDE_SERVER_NAME, CODEX_SERVER_NAME
 from node_select import NodeSelectError, select_node, toml_table
-from state_migration import _snapshot
 from native_collaboration_runtime import (MAILBOX_SCHEMA_VERSIONS, MAILBOX_TOOLS, RESTART_NEXT, NativeRuntimeError,
                                           launcher_path, live_claude_sessions, open_mailbox_read_only, pid_alive,
                                           probe_runtime, runtime_own_list, status)
@@ -35,6 +34,17 @@ OLD_BRIDGE = "/.spec-guard/native-collaboration/dist/server.js"
 
 def _check(name: str, state: str, detail: str, next_step: str = "") -> dict[str, str]:
     return {"check": name, "state": state, "detail": detail, "next": next_step}
+
+
+def _snapshot(database: Path, workdir: Path) -> Path:
+    """Copy a SQLite file with its WAL and SHM by plain reads, so the live mailbox stays untouched."""
+    workdir.mkdir(parents=True, exist_ok=True)
+    copy = workdir / database.name
+    for suffix in ("", "-wal", "-shm"):
+        source = Path(str(database) + suffix)
+        if source.is_file():
+            shutil.copyfile(source, Path(str(copy) + suffix))
+    return copy
 
 
 def codex_auto_approval(path: Path) -> tuple[bool, str]:

@@ -93,7 +93,7 @@ def launch(
         runtime = status(root)
     except NativeRuntimeError as error:
         print(
-            f"agent-relay: runtime state unreadable ({error}); inspect via collaboration-ops",
+            f"agent-relay: runtime state unreadable ({error}); inspect via references/collaboration-guide.md",
             file=sys.stderr,
         )
         return 2
@@ -105,7 +105,7 @@ def launch(
         hint = (
             "run native_collaboration_runtime.py recover --confirm after closing mailbox sessions"
             if state == "interrupted"
-            else "install it via collaboration-ops or native_collaboration_runtime.py install"
+            else "install it via native_collaboration_runtime.py install (see references/collaboration-guide.md)"
         )
         print(f"agent-relay: native runtime is {state}{detail}; {hint}", file=sys.stderr)
         return 2

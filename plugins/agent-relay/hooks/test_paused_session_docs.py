@@ -6,7 +6,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 FILES = {
-    "skill": REPO / "plugins/agent-relay/skills/collab/SKILL.md",
+    "skill": REPO / "plugins/agent-relay/references/collaboration-guide.md",
     "server": REPO / "plugins/agent-relay/bridge/src/server.ts",
     "interface": REPO / "docs/collaboration-interface.md",
     "notifications": REPO / "docs/notifications.md",

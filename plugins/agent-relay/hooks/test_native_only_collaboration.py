@@ -36,16 +36,10 @@ class NativeOnlyCollaborationTests(unittest.TestCase):
             HISTORY / "spec" / "authorized-session-delegation.md",
             PLUGIN / "commands" / "collaboration.md",
             PLUGIN / "skills" / "collab" / "SKILL.md",
-            PLUGIN / "skills" / "collaboration-ops" / "SKILL.md",
-            PLUGIN / "skills" / "session-delegation" / "SKILL.md",
-            PLUGIN / "skills" / "session-routing" / "SKILL.md",
+            PLUGIN / "references" / "collaboration-guide.md",
             PLUGIN / "references" / "collaboration-protocol.md",
             PLUGIN / "references" / "collaboration-runtime.md",
             HOOKS / "native_collaboration_runtime.py",
-            HOOKS / "session_delegation_backend.py",
-            HOOKS / "session_delegation_claude.py",
-            HOOKS / "session_delegation_codex.py",
-            HOOKS / "session_delegation_control.py",
         )
         offenders = []
         for path in current:
@@ -53,6 +47,22 @@ class NativeOnlyCollaborationTests(unittest.TestCase):
             if "xats" in text or "cross-agent-teams" in text:
                 offenders.append(str(path.relative_to(ROOT)))
         self.assertEqual(offenders, [])
+
+    def test_retired_delegation_routing_and_migration_files_are_absent(self):
+        retired = (
+            HOOKS / "session_delegation.py",
+            HOOKS / "session_delegation_backend.py",
+            HOOKS / "session_delegation_claude.py",
+            HOOKS / "session_delegation_codex.py",
+            HOOKS / "session_delegation_control.py",
+            HOOKS / "delegation_scope_hook.py",
+            HOOKS / "session_routing.py",
+            HOOKS / "state_migration.py",
+            PLUGIN / "skills" / "session-delegation",
+            PLUGIN / "skills" / "session-routing",
+            PLUGIN / "skills" / "collaboration-ops",
+        )
+        self.assertEqual([str(p.relative_to(ROOT)) for p in retired if p.exists()], [])
 
     def test_current_decision_declares_native_only_without_a_rollback_gate(self):
         decision = (

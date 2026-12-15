@@ -10,8 +10,7 @@ REPO = Path(__file__).resolve().parents[3]
 PLUGIN = REPO / "plugins/agent-relay"
 FILES = {
     "interface": REPO / "docs/collaboration-interface.md",
-    "collab": PLUGIN / "skills/collab/SKILL.md",
-    "session-routing": PLUGIN / "skills/session-routing/SKILL.md",
+    "guide": PLUGIN / "references/collaboration-guide.md",
     "readme": REPO / "README.md",
     "changelog": REPO / "CHANGELOG.md",
 }
@@ -65,17 +64,15 @@ class IdleHoldDocsTests(unittest.TestCase):
         self.assertIn("`--wake`", row)
 
     def test_skills_explain_when_to_request_a_reply_or_force_a_wake(self):
-        for skill in ("collab", "session-routing"):
-            with self.subTest(skill=skill):
-                wording = " ".join(self.text[skill].split())
-                for value in (
-                    "要对方回答的消息用 `expectsReply: true`",
-                    "只有对方空闲也必须马上叫醒（例如用户在等）时才写 `wake: true`",
-                    "纯通知两者都不写",
-                    "唤醒显示 `idle`",
-                    "提醒被攒住了，等收件方下次醒来一起送到，消息没有丢",
-                ):
-                    self.assertIn(value, wording)
+        wording = " ".join(self.text["guide"].split())
+        for value in (
+            "要对方回答的消息用 `expectsReply: true`",
+            "只有对方空闲也必须马上叫醒（例如用户在等）时才写 `wake: true`",
+            "纯通知两者都不写",
+            "唤醒显示 `idle`",
+            "提醒被攒住了，等收件方下次醒来一起送到，消息没有丢",
+        ):
+            self.assertIn(value, wording)
 
     def test_readme_documents_idle_threshold(self):
         self.assertIn("`BRIDGE_IDLE_HOLD_MS`", self.text["readme"])

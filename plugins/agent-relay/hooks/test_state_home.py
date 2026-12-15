@@ -12,9 +12,6 @@ import unittest
 from unittest import mock
 
 from native_collaboration_runtime import BRIDGE_COMMIT, StateHomeError, default_root, state_home
-from session_delegation import AuthorizationRequest, DelegationStore
-from session_delegation_control import default_state_root
-import state_migration
 
 
 class StateHomeTests(unittest.TestCase):
@@ -49,26 +46,6 @@ class StateHomeTests(unittest.TestCase):
     def test_every_default_path_derives_from_the_state_root(self):
         self.environ(AGENT_RELAY_HOME=str(self.tmp / "relay"))
         self.assertEqual(default_root(), self.tmp / "relay" / "runtime")
-        self.assertEqual(default_state_root(), self.tmp / "relay" / "delegation")
-        self.assertEqual(state_migration.default_target(), self.tmp / "relay")
-
-    def test_migration_target_is_explicit_in_the_library(self):
-        # The library keeps `<home>/.agent-relay` unless told otherwise, so a test that passes
-        # a temporary home can never reach the real state root.
-        self.environ(AGENT_RELAY_HOME=str(self.tmp / "relay"))
-        home = self.tmp / "old-home"
-        self.assertEqual(state_migration.inspect(home).target_root, home / ".agent-relay")
-        self.assertEqual(state_migration.inspect(home, target=self.tmp / "explicit").target_root,
-                         self.tmp / "explicit")
-
-    def test_migration_cli_refuses_a_relative_state_root(self):
-        self.environ(AGENT_RELAY_HOME="relative/relay", HOME=str(self.tmp))
-        with self.assertRaises(SystemExit) as caught, \
-                mock.patch("sys.stderr") as stderr:
-            state_migration.main(["detect"])
-        self.assertEqual(caught.exception.code, 2)
-        self.assertIn("AGENT_RELAY_HOME", "".join(
-            call.args[0] for call in stderr.write.call_args_list))
 
 
 
@@ -119,16 +96,6 @@ class EntryPointSweepTests(unittest.TestCase):
 
     def test_every_entry_point_reads_the_relocated_root(self):
         self.plant_runtime()
-        store = DelegationStore(self.relay / "delegation", now=lambda: 1_800_000_000)
-        envelope = store.authorize(AuthorizationRequest(
-            authority="direct-user", horizon="task", origin_host="claude",
-            origin_session="origin", project_root=self.tmp, repo_identity="git:x/y",
-            baseline="a" * 40, dirty=False, target_hosts=("codex",),
-            permission_intent="safe-review", host_permission=None, max_sessions=1,
-            expires_at=1_800_000_600, depth=0, idempotency_key="sweep-request-1",
-            summary="sweep"))
-        store.claim_launch(envelope.envelope_id, "sweep-launch-1", "codex", self.tmp,
-                           "a" * 40, "safe-review", friendly_name="sweep-entry")
 
         runtime = self.python("native_collaboration_runtime.py", "status")
         self.assertEqual(json.loads(runtime.stdout)["state"], "ready", runtime.stderr)
@@ -137,10 +104,6 @@ class EntryPointSweepTests(unittest.TestCase):
         retire = self.python("native_collaboration_retire.py", "--name", "nobody",
                              "--node", str(self.node), "--confirm-retire")
         self.assertNotIn("not ready", retire.stdout, retire.stderr)
-        listing = self.python("session_delegation_control.py", "list")
-        self.assertIn("sweep-entry", listing.stdout, listing.stderr)
-        detect = self.python("state_migration.py", "detect")
-        self.assertEqual(json.loads(detect.stdout)["target_runtime"], "ready", detect.stderr)
         preflight = self.run_entry("/bin/bash", str(REPO / "scripts" / "acceptance" / "preflight.sh"))
         self.assertIn(f"runtime root          {self.runtime} (present)", preflight.stdout,
                       preflight.stderr)
@@ -168,9 +131,7 @@ class EntryPointSweepTests(unittest.TestCase):
     def test_a_relative_root_is_refused_by_every_entry_point_without_a_traceback(self):
         for script, args in (("native_collaboration_runtime.py", ("status",)),
                              ("native_collaboration_adapters.py", ("codex",)),
-                             ("native_collaboration_retire.py", ("--name", "x", "--confirm-retire")),
-                             ("session_delegation_control.py", ("list",)),
-                             ("state_migration.py", ("detect",))):
+                             ("native_collaboration_retire.py", ("--name", "x", "--confirm-retire"))):
             with self.subTest(script=script):
                 done = self.python(script, *args, value="relative/relay")
                 self.assertEqual(done.returncode, 2, done.stdout)
@@ -187,7 +148,7 @@ class EntryPointSweepTests(unittest.TestCase):
         self.assertIn("runtime root          error: AGENT_RELAY_HOME", preflight.stdout)
 
     def test_no_other_module_builds_the_state_root_from_the_home_directory(self):
-        allowed = {"native_collaboration_runtime.py", "state_migration.py"}
+        allowed = {"native_collaboration_runtime.py"}
         sources = [path for path in sorted(HOOKS.glob("*.py")) if not path.name.startswith("test_")]
         sources += sorted((REPO / "scripts" / "acceptance").glob("*.sh"))
         offenders = [path.name for path in sources if path.name not in allowed

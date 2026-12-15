@@ -181,18 +181,17 @@ def block(label, lines):
 
 def allow_lists(root, design):
     """D55: one quoted argument per rule, as cli-reference shows for --allowedTools (rules may contain spaces)."""
-    base = ["ListAgents", "SendMessage"] + [f"mcp__{CLAUDE_SERVER_NAME}__{tool}" for tool in MAILBOX_TOOLS]
-    routing = base + [f"Bash(python3 -B {Path(root) / 'hooks' / 'session_routing.py'} select *)"]
+    rules = ["ListAgents", "SendMessage"] + [f"mcp__{CLAUDE_SERVER_NAME}__{tool}" for tool in MAILBOX_TOOLS]
     if design is not None:
-        routing.append(f"Read(/{Path(design).resolve()}/**)")  # `//abs/path` is an absolute path (permissions docs)
-    return tuple(" ".join(f'"{rule}"' for rule in rules) for rules in (base, routing))
+        rules.append(f"Read(/{Path(design).resolve()}/**)")  # `//abs/path` is an absolute path (permissions docs)
+    return " ".join(f'"{rule}"' for rule in rules)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Read-only preflight for a real-host acceptance run.")
     parser.add_argument("--design", type=Path, help="the design project a D9 receiver reads (adds its Read rule)")
     args = parser.parse_args(argv)
-    base, routing = allow_lists(claude_loaded_root(), args.design)
+    base = allow_lists(claude_loaded_root(), args.design)
     try:
         root = default_root()
         root_line = f"{root} ({'present' if root.exists() else 'absent'})"
@@ -208,10 +207,9 @@ def main(argv=None):
     print(f"runtime root          {root_line}")
     print(f"runtime bridge        {bridge_line}")
     print(f"allow (base)          {base}")
-    print(f"allow (routing)       {routing}")
     if args.design is None:
         print("                      (no --design: add \"Read(//<design project>/**)\" for D9, or pass --design <path>)")
-    print("claude test session   claude \"<prompt>\" --bg --permission-mode dontAsk --allowedTools <base or routing list>")
+    print("claude test session   claude \"<prompt>\" --bg --permission-mode dontAsk --allowedTools <base>")
     print("                      (the prompt must come first: --allowedTools takes every following argument as a rule)")
     print("                      (never pass --tools \"\": it removes ListAgents and SendMessage)")
 

@@ -66,7 +66,7 @@ class ReadmeTests(unittest.TestCase):
     def test_readme_explains_smooth_preapproval_and_limits(self):
         # Replaces Spec Guard's optional-features assertion removed in acceptance-kit (decision D8).
         text = (REPO / "README.md").read_text(encoding="utf-8")
-        for phrase in ("跨宿主会话委派", "项目级 allow", "同一台 Mac", "不会自动修改"):
+        for phrase in ("本地备忘录", "项目级 allow", "同一台 Mac", "不会自动修改"):
             self.assertIn(phrase, text)
 
     def test_updating_names_the_label_refresh_and_the_records_doctor_leaves_alone(self):

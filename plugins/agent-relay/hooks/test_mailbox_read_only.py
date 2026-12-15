@@ -15,7 +15,6 @@ from unittest.mock import patch
 from native_collaboration_doctor import doctor
 from native_collaboration_retire import identity_state
 from native_collaboration_runtime import _mailbox_counts, install_runtime, open_mailbox_read_only, uninstall_runtime
-from session_delegation_backend import native_registration_probe
 from test_runtime_upgrade import fake_run
 
 
@@ -75,10 +74,9 @@ class MailboxReadOnlyTests(unittest.TestCase):
                                                           "wake_jobs": 0})
         self.assertEqual(side_files(self.database), [])
 
-    def test_retire_and_the_delegation_probe_read_a_closed_wal_mailbox(self):
+    def test_retire_reads_a_closed_wal_mailbox(self):
         found = identity_state(self.database, "a")
         self.assertEqual((found["state"], found["unacknowledged"]), ("active", 2))
-        self.assertIs(native_registration_probe(self.database)("a", None, "s", "bounded-development"), True)
 
     def test_doctor_reads_a_closed_wal_mailbox(self):
         root = self.base / "runtime"
