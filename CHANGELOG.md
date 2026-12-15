@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-15
+
+**bridge 有改动（新增 v10 极简本地备忘录表与 5 个 CLI 原语），要 `upgrade --confirm` 升级运行时；信箱 schema 9 → 10；接口保持 2.14。**
+
+- **新增 v10 极简本地备忘录表与 5 个 CLI 原语**（`#223`）：在 `bridge` 数据库新增 `memos` 表（schema 9 → 10），提供 `memo add/list/note/close/from-msg` 5 个纯 CLI 原语用于跨项目记录与闭环跟进，更新 `ROLLBACK_CAVEAT` 说明。
+- **精简常驻 Skill 至 2.5KB 并移除委派与路由子系统**（`#224`）：删除 `session-delegation`、`session-routing`、`collaboration-ops` 常驻 Skill 及 `state_migration.py` 等委派路由代码，统一收敛为单 `collab` Skill（`<=2.5 KB`），并将安装指南下沉至 `references/collaboration-guide.md`。
+- **新增 AGY 按需只读信箱监听脚本与使用说明**（`#222`）：补充 Antigravity（AGY）侧按需监听脚本与指南。
+- **升级 `autopilot-hub` 工作流钉刺至 `6670ce8`**（`#225`）：同步 `.github/workflows/` 钉刺并更新 `test_ci_workflow.py` 校验 `uses:` 与 `hub_ref:` 一致。
+
+### 从 0.12.0 升级
+
+bridge 的运行时文件有改动，需按常规流程关闭正在使用信箱的会话或结束 bridge 后执行 `upgrade --confirm` 升级运行时并迁移信箱 schema 9 → 10（升级前会自动备份）：
+
+1. Claude Code：`git -C <克隆> pull --ff-only`，然后执行 `claude plugin marketplace update agent-relay-marketplace` 与 `claude plugin update --scope user agent-relay@agent-relay-marketplace`。
+2. Codex：把 `~/.codex/config.toml` 里 `[marketplaces.agent-relay-marketplace]` 的 `ref` 改为 `"v0.13.0"`，然后执行 `codex plugin marketplace upgrade agent-relay-marketplace` 与 `codex plugin add agent-relay@agent-relay-marketplace`。
+3. Antigravity（AGY）：运行 `agy plugin install <本地克隆>/plugins/agent-relay` 更新已安装副本。
+4. 运行 `python3 -B <插件目录>/hooks/native_collaboration_runtime.py upgrade --confirm` 升级本机运行时，然后重启各宿主会话。
+
 ## [0.12.0] - 2026-12-08
 
 **运行时不用升级，更新插件并新开会话即可；接口 2.14、信箱 schema 9、委派库 schema 3 均不变。**
