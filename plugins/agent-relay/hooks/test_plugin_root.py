@@ -15,9 +15,8 @@ import tempfile
 import unittest
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
-# install-docs-accuracy D179: collab runs a script too (claude-allow-rules), so it carries the block as well.
-SKILLS = [PLUGIN_ROOT / "skills" / name / "SKILL.md" for name in ("collab", "collaboration-ops", "session-delegation",
-                                                                  "session-routing")]
+GUIDE = PLUGIN_ROOT / "references" / "collaboration-guide.md"
+SKILLS = [GUIDE]
 BLOCK = re.compile(r"<!-- agent-relay-root -->\n```bash\n(.*?)```\n<!-- /agent-relay-root -->", re.S)
 
 
@@ -55,15 +54,14 @@ class PluginRootTests(unittest.TestCase):
                               env=env, timeout=30)
 
     def test_the_three_skills_carry_the_same_block_and_never_guess(self):
-        blocks = {skill.parent.name: block(skill) for skill in SKILLS}
-        self.assertEqual(len(set(blocks.values())), 1, "the block differs between skills")
-        for skill in SKILLS:
-            text = skill.read_text(encoding="utf-8")
-            for forbidden in ("installed_plugins.json", "plugins/cache", "CLAUDE_PLUGIN_ROOT`;"):
-                self.assertNotIn(forbidden, text, f"{skill.parent.name}: {forbidden}")
+        blocks = {GUIDE.name: block(GUIDE)}
+        self.assertEqual(len(set(blocks.values())), 1)
+        text = GUIDE.read_text(encoding="utf-8")
+        for forbidden in ("installed_plugins.json", "plugins/cache", "CLAUDE_PLUGIN_ROOT`;"):
+            self.assertNotIn(forbidden, text, f"{GUIDE.name}: {forbidden}")
 
     def test_claude_uses_the_substituted_root(self):
-        text = block(SKILLS[0]).replace("${CLAUDE_PLUGIN_ROOT}", str(PLUGIN_ROOT))  # what Claude does at load
+        text = block(GUIDE).replace("${CLAUDE_PLUGIN_ROOT}", str(PLUGIN_ROOT))  # what Claude does at load
         done = self.resolve(text, {"installed": [{"name": "agent-relay", "enabled": True,
                                                   "source": {"path": "/elsewhere"}}]})
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -72,18 +70,18 @@ class PluginRootTests(unittest.TestCase):
     def test_codex_uses_the_enabled_source_path(self):
         listing = {"installed": [{"name": "agent-relay", "enabled": False, "source": {"path": "/disabled"}},
                                  {"name": "agent-relay", "enabled": True, "source": {"path": str(PLUGIN_ROOT)}}]}
-        done = self.resolve(block(SKILLS[1]), listing)  # unsubstituted: the shell sees an unset variable
+        done = self.resolve(block(GUIDE), listing)  # unsubstituted: the shell sees an unset variable
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn(f"ROOT={PLUGIN_ROOT}\n", done.stdout)
 
     def test_agy_uses_plugin_root_env_or_enabled_agy_plugin_path(self):
-        done = self.resolve(block(SKILLS[1]), None, None, extra_env={"PLUGIN_ROOT": str(PLUGIN_ROOT)})
+        done = self.resolve(block(GUIDE), None, None, extra_env={"PLUGIN_ROOT": str(PLUGIN_ROOT)})
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn(f"ROOT={PLUGIN_ROOT}\n", done.stdout)
 
         listing = [{"name": "agent-relay", "enabled": False, "path": "/disabled"},
                    {"name": "agent-relay", "enabled": True, "path": str(PLUGIN_ROOT)}]
-        done = self.resolve(block(SKILLS[1]), None, listing, extra_env={"PLUGIN_ROOT": str(self.tmp)})
+        done = self.resolve(block(GUIDE), None, listing, extra_env={"PLUGIN_ROOT": str(self.tmp)})
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn(f"ROOT={PLUGIN_ROOT}\n", done.stdout)
 
@@ -94,12 +92,12 @@ class PluginRootTests(unittest.TestCase):
         codex_listing = {"installed": [{"name": "agent-relay", "enabled": True, "source": {"path": str(codex_root)}}]}
         agy_listing = [{"name": "agent-relay", "enabled": True, "path": str(PLUGIN_ROOT)}]
 
-        done_agy = self.resolve(block(SKILLS[0]), codex_listing, agy_listing,
+        done_agy = self.resolve(block(GUIDE), codex_listing, agy_listing,
                                 extra_env={"ANTIGRAVITY_CONVERSATION_ID": "conv-1"})
         self.assertEqual(done_agy.returncode, 0, done_agy.stderr)
         self.assertIn(f"ROOT={PLUGIN_ROOT}\n", done_agy.stdout)
 
-        done_codex = self.resolve(block(SKILLS[0]), codex_listing, agy_listing)
+        done_codex = self.resolve(block(GUIDE), codex_listing, agy_listing)
         self.assertEqual(done_codex.returncode, 0, done_codex.stderr)
         self.assertIn(f"ROOT={codex_root}\n", done_codex.stdout)
 
@@ -107,14 +105,10 @@ class PluginRootTests(unittest.TestCase):
         for listing in (None, {"installed": []}, {"installed": [{"name": "agent-relay", "enabled": True,
                                                                   "source": {"path": str(self.tmp)}}]}):
             with self.subTest(listing=listing):
-                done = self.resolve(block(SKILLS[2]), listing)
+                done = self.resolve(block(GUIDE), listing)
                 self.assertEqual(done.returncode, 2)
                 self.assertIn("cannot locate the agent-relay plugin root", done.stderr)
                 self.assertNotIn("ROOT=", done.stdout)
-
-    def test_claude_runs_the_selector_with_the_literal_path_the_allow_rule_names(self):
-        text = (PLUGIN_ROOT / "skills" / "session-routing" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("python3 -B ${CLAUDE_PLUGIN_ROOT}/hooks/session_routing.py select", text)
 
 
 if __name__ == "__main__":

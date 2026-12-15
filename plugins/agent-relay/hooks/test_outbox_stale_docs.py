@@ -9,7 +9,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 FILES = {
     "interface": REPO / "docs/collaboration-interface.md",
-    "skill": REPO / "plugins/agent-relay/skills/collab/SKILL.md",
+    "skill": REPO / "plugins/agent-relay/references/collaboration-guide.md",
     "changelog": REPO / "CHANGELOG.md",
 }
 

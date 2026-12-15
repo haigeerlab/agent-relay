@@ -12,7 +12,6 @@ from unittest import mock
 
 from native_collaboration_doctor import doctor
 from node_select import NodeSelectError, select_node
-from session_delegation_control import main as control_main
 
 
 def fake_node(path: Path, version: str) -> Path:
@@ -80,52 +79,6 @@ class SelectNodeTests(Homes):
         garbage = fake_node(self.base / "odd" / "node", "hello")
         with self.assertRaisesRegex(NodeSelectError, "node-unavailable"):
             self.select(garbage)
-
-
-class ControllerRefusesBeforeAnyWriteTests(Homes):
-    def run_control(self, argv, prompt="Review the diff"):
-        output = io.StringIO()
-        environment = {"CODEX_THREAD_ID": "thread-1", "PATH": str(self.old.parent),
-                       "CLAUDE_CONFIG_DIR": str(self.base), "CODEX_HOME": str(self.base)}
-        with mock.patch.dict(os.environ, environment, clear=True), redirect_stdout(output), \
-                mock.patch("sys.stdin", io.StringIO(prompt)):
-            code = control_main(argv)
-        return code, json.loads(output.getvalue())
-
-    def test_create_with_only_an_old_node_refuses_and_writes_nothing(self):
-        state_root = self.base / "state"
-        code, payload = self.run_control([
-            "--state-root", str(state_root), "--native-root", str(self.base / "runtime"), "create",
-            "--origin-host", "codex", "--target-host", "claude", "--project", str(self.base),
-            "--repo-identity", "git:example/project", "--baseline", "a" * 40, "--expires-at", "1800000000",
-            "--idempotency-key", "node-old", "--launch-key", "node-old", "--name", "复审", "--summary", "Review",
-        ])
-        self.assertEqual(code, 1)
-        self.assertEqual(payload["reason"], "node-too-old")
-        self.assertIn("v12.22.12", payload["detail"])
-        self.assertFalse(state_root.exists())
-
-    def test_status_continue_cancel_and_permissions_refuse_the_same_way(self):
-        state_root = self.base / "state"
-        state_root.mkdir(mode=0o700)
-        before = sorted(state_root.iterdir())
-        for argv in (["status", "--name", "x"], ["cancel", "--name", "x"], ["continue", "--name", "x"],
-                     ["permissions", "--project", str(self.base)]):
-            with self.subTest(command=argv[0]):
-                code, payload = self.run_control(
-                    ["--state-root", str(state_root), "--native-root", str(self.base / "runtime"), *argv])
-                self.assertEqual((code, payload["reason"]), (1, "node-too-old"))
-        self.assertEqual(sorted(state_root.iterdir()), before)
-
-    def test_the_pinned_node_is_used_when_path_is_old(self):
-        self.pin_claude(self.new)
-        with mock.patch("session_delegation_backend.resolve_backend") as resolve:
-            resolve.side_effect = ValueError("stop-after-selection")
-            code, payload = self.run_control([
-                "--state-root", str(self.base / "state"), "--native-root", str(self.base / "runtime"),
-                "permissions", "--project", str(self.base)])
-        self.assertEqual(payload["reason"], "stop-after-selection")
-        self.assertEqual(resolve.call_args.kwargs["node"], self.new)
 
 
 class DoctorProbeNodeTests(Homes):

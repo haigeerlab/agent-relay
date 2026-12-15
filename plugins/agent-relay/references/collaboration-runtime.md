@@ -15,7 +15,7 @@ runtime data. Project repositories never contain mailbox data or secrets.
 
 ## Read-only status
 
-From the installed plugin root (`$ROOT`, resolved as in the `collaboration-ops` skill):
+From the installed plugin root (`$ROOT`, resolved as in `references/collaboration-guide.md`):
 
 ```bash
 python3 -B "$ROOT/hooks/native_collaboration_runtime.py" status
@@ -103,7 +103,7 @@ python3 -B "$ROOT/hooks/native_collaboration_runtime.py" doctor
 When `status` reports `bridge.current: false`, the plugin carries a newer bridge. With the user's agreement and every
 session that uses the mailbox closed, `upgrade --confirm` backs the mailbox up, builds beside the old runtime, swaps,
 and rolls back on failure; `rollback --confirm` returns to the newest `runtime.previous-*`; an interrupted swap shows
-as `interrupted` and is put back with `recover --confirm`. The `collaboration-ops` skill and the README section
+as `interrupted` and is put back with `recover --confirm`. `references/collaboration-guide.md` and the README section
 "升级运行时" give the exact steps. None of these delete old directories; the user does.
 
 ## Identity retirement
@@ -120,8 +120,7 @@ delivery (an expired message does not count; the refusal lists up to ten blockin
 state, never their text), and retires the identity while keeping backlog. It does not delete the database.
 
 A retired name stays retired: `bridge_register` refuses it, with or without `takeover`, unless the call passes
-`reactivate: true`, which needs the user's agreement; the result then says `reactivated: true`. A Codex delegation
-whose identity was retired holds its follow-ups with `identity-retired`.
+`reactivate: true`, which needs the user's agreement; the result then says `reactivated: true`.
 
 ## Claude project permissions
 
