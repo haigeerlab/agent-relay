@@ -123,7 +123,14 @@ class CiWorkflowTests(unittest.TestCase):
         rules = self.text.split("\n  rules:\n", 1)[1].split("\n\n  # C1", 1)[0]
         self.assertIn("if: github.event_name == 'pull_request'", rules)
         self.assertIn("mode: report", rules)
-        self.assertIn("hub_ref: fcb1c9c4c030bbeeff49ba1a637f0fdb1b7927d7", rules)
+        uses_match = re.search(
+            r"uses: haigeerlab/autopilot-hub/\.github/workflows/rules\.yml@([0-9a-f]{40})\b",
+            rules,
+        )
+        ref_match = re.search(r"(?m)^\s+hub_ref: ([0-9a-f]{40})$", rules)
+        self.assertIsNotNone(uses_match, "rules job must pin rules.yml to a 40-char SHA")
+        self.assertIsNotNone(ref_match, "rules job must pin hub_ref to a 40-char SHA")
+        self.assertEqual(uses_match.group(1), ref_match.group(1), "uses ref and hub_ref must match")
 
     def test_ci_required_gathers_every_other_job(self):
         # C1: one required check that fails unless every other job succeeded, and no path filter on the workflow.
