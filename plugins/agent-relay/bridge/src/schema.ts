@@ -7,7 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
  * with defaults. Older bridge processes that are still running against the
  * same database must keep working after a newer process migrates it.
  */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 function columns(db: DatabaseSync, table: string): Set<string> {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
@@ -189,6 +189,26 @@ const MIGRATIONS: Array<(db: DatabaseSync) => void> = [
   // wake or a row this bridge did not classify (older rows, older bridges), 2 has been released; only 0 can hold.
   (db) => {
     addColumn(db, "wake_jobs", "explicit_wake", "INTEGER NOT NULL DEFAULT 1");
+  },
+
+  // v10 (T03 local-memo-cli): minimal per-project memo notebook linked optionally to peer messages.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS memos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project TEXT NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),
+        priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('normal', 'high')),
+        source_msg_id INTEGER REFERENCES messages(id),
+        from_session TEXT,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_memos_project_status ON memos (project, status, priority, id);
+      CREATE INDEX IF NOT EXISTS idx_memos_source_msg ON memos (source_msg_id) WHERE source_msg_id IS NOT NULL;
+    `);
   },
 ];
 

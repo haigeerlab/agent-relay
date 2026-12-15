@@ -5,8 +5,26 @@
  * as a script identity.
  */
 export const CLI_COMMANDS = ["retire", "help", "version", "agents", "outbox", "sessions", "send",
-  "register-script-identity", "inbox", "ack"] as const;
+  "register-script-identity", "inbox", "ack", "memo"] as const;
 export type CliCommand = (typeof CLI_COMMANDS)[number];
+
+export const MEMO_ACTIONS = ["add", "list", "note", "close", "from-msg"] as const;
+export type MemoAction = (typeof MEMO_ACTIONS)[number];
+
+export interface MemoCliOptions {
+  action: MemoAction | null;
+  project: string | null;
+  allProjects: boolean;
+  all: boolean;
+  done: boolean;
+  high: boolean;
+  json: boolean;
+  limit: number | null;
+  title: string | null;
+  fromSession: string | null;
+  id: number | null;
+  text: string | null;
+}
 
 export interface SendOptions {
   from: string | null;
@@ -46,11 +64,15 @@ export interface ParsedCliCommand {
   inbox: InboxCliOptions;
   /** `ack --ids`: the message ids to acknowledge. */
   ackIds: number[] | null;
+  /** `memo <action>`: options for local memo commands. */
+  memo: MemoCliOptions;
 }
 
 const VALUE_FLAGS = new Set(["--note", "--from", "--to", "--body-file", "--thread", "--idempotency-key", "--reply-to",
   "--also-answers", "--withdraws", "--ids", "--from-agent", "--after-id", "--limit", "--max-chars", "--max-body-chars",
-  "--message-id", "--body-offset"]);
+  "--message-id", "--body-offset", "--project", "--from-session", "--title"]);
+const MEMO_ONLY_FLAGS = new Set(["--project", "--from-session", "--title", "--high", "--all-projects", "--all",
+  "--done", "--json"]);
 
 /** script-inbox-ack D271: bridge_inbox's ranges, so the CLI refuses what the MCP schema refuses. */
 const RANGES: Record<string, [number, number?]> = {
@@ -63,6 +85,14 @@ function wholeNumber(flag: string, value: string): number {
   const number = /^\d+$/.test(value.trim()) ? Number(value) : NaN;
   if (!Number.isSafeInteger(number) || number < min || (max !== undefined && number > max)) {
     throw new Error(`${flag} takes a whole number from ${min}${max === undefined ? "" : ` to ${max}`}`);
+  }
+  return number;
+}
+
+function positiveWhole(label: string, value: string): number {
+  const number = /^\d+$/.test(value.trim()) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(number) || number <= 0) {
+    throw new Error(`${label} must be a positive whole number`);
   }
   return number;
 }
@@ -83,8 +113,11 @@ export function parseCliCommand(args: string[]): ParsedCliCommand {
     inbox: { fromAgent: null, threadId: null, afterId: null, includeAcknowledged: false, includeExpired: false,
       limit: null, maxChars: null, maxBodyChars: null, messageId: null, bodyOffset: null },
     ackIds: null,
+    memo: { action: null, project: null, allProjects: false, all: false, done: false, high: false, json: false,
+      limit: null, title: null, fromSession: null, id: null, text: null },
   };
   const positionals: string[] = [];
+  const usedMemoFlags: string[] = [];
   let help = false;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -93,6 +126,11 @@ export function parseCliCommand(args: string[]): ParsedCliCommand {
     if (arg === "--keep-backlog") { parsed.keepBacklog = true; continue; }
     if (arg === "--confirm") { parsed.confirm = true; continue; }
     if (arg === "--expects-reply") { parsed.send.expectsReply = true; continue; }
+    if (arg === "--high") { parsed.memo.high = true; usedMemoFlags.push(arg); continue; }
+    if (arg === "--all-projects") { parsed.memo.allProjects = true; usedMemoFlags.push(arg); continue; }
+    if (arg === "--all") { parsed.memo.all = true; usedMemoFlags.push(arg); continue; }
+    if (arg === "--done") { parsed.memo.done = true; usedMemoFlags.push(arg); continue; }
+    if (arg === "--json") { parsed.memo.json = true; usedMemoFlags.push(arg); continue; }
     if (arg === "--wake" || arg === "--no-wake") {
       const wake = arg === "--wake";
       if (parsed.send.wake !== undefined && parsed.send.wake !== wake) {
@@ -107,6 +145,7 @@ export function parseCliCommand(args: string[]): ParsedCliCommand {
     if (VALUE_FLAGS.has(flag)) {
       const value = inline ?? args[++index];
       if (value === undefined) throw new Error(`${flag} needs a value`);
+      if (MEMO_ONLY_FLAGS.has(flag)) usedMemoFlags.push(flag);
       if (flag === "--note") parsed.note = value;
       else if (flag === "--from") parsed.send.from = value;
       else if (flag === "--to") parsed.send.to = value;
@@ -114,11 +153,16 @@ export function parseCliCommand(args: string[]): ParsedCliCommand {
       else if (flag === "--thread") { parsed.send.threadId = value; parsed.inbox.threadId = value; }
       else if (flag === "--from-agent") parsed.inbox.fromAgent = value;
       else if (flag === "--ids") parsed.ackIds = idList(flag, value);
+      else if (flag === "--project") parsed.memo.project = value;
+      else if (flag === "--from-session") parsed.memo.fromSession = value;
+      else if (flag === "--title") parsed.memo.title = value;
       else if (flag in RANGES) {
         const key = ({ "--after-id": "afterId", "--limit": "limit", "--max-chars": "maxChars",
           "--max-body-chars": "maxBodyChars", "--message-id": "messageId", "--body-offset": "bodyOffset" } as const)[
           flag as "--after-id" | "--limit" | "--max-chars" | "--max-body-chars" | "--message-id" | "--body-offset"];
-        parsed.inbox[key] = wholeNumber(flag, value);
+        const number = wholeNumber(flag, value);
+        parsed.inbox[key] = number;
+        if (flag === "--limit") parsed.memo.limit = number;
       }
       else if (flag === "--idempotency-key") parsed.send.idempotencyKey = value;
       else if (flag === "--reply-to") parsed.send.replyTo = idList(flag, value)[0];
@@ -133,6 +177,41 @@ export function parseCliCommand(args: string[]): ParsedCliCommand {
   if (!CLI_COMMANDS.includes(raw as CliCommand)) throw new Error(`Unknown command: ${raw}`);
   parsed.command = raw as CliCommand;
   parsed.target = help ? null : positionals[1] ?? null;
+  if (!help && parsed.command !== "memo" && usedMemoFlags.length > 0) {
+    throw new Error(`Unknown option: ${usedMemoFlags[0]}`);
+  }
+  if (!help && parsed.command === "memo") {
+    const action = positionals[1];
+    if (!action) throw new Error("memo needs an action: add, list, note, close, or from-msg");
+    if (!MEMO_ACTIONS.includes(action as MemoAction)) throw new Error(`Unknown memo action: ${action}`);
+    parsed.memo.action = action as MemoAction;
+    if (action === "add") {
+      if (positionals.length < 3) throw new Error("memo add needs a title");
+      if (positionals.length > 3) throw new Error(`Unexpected argument: ${positionals[3]}`);
+      parsed.memo.text = positionals[2];
+    } else if (action === "list") {
+      if (positionals.length > 2) throw new Error(`Unexpected argument: ${positionals[2]}`);
+      if (parsed.memo.all && parsed.memo.done) throw new Error("Cannot combine --all and --done");
+      if (parsed.memo.project !== null && parsed.memo.allProjects) {
+        throw new Error("Cannot combine --project and --all-projects");
+      }
+    } else if (action === "note") {
+      if (positionals.length < 3) throw new Error("memo note needs a memo id");
+      if (positionals.length < 4) throw new Error("memo note needs note text");
+      if (positionals.length > 4) throw new Error(`Unexpected argument: ${positionals[4]}`);
+      parsed.memo.id = positiveWhole("memo id", positionals[2]);
+      parsed.memo.text = positionals[3];
+    } else if (action === "close") {
+      if (positionals.length < 3) throw new Error("memo close needs a memo id");
+      if (positionals.length > 3) throw new Error(`Unexpected argument: ${positionals[3]}`);
+      parsed.memo.id = positiveWhole("memo id", positionals[2]);
+    } else {
+      if (positionals.length < 3) throw new Error("memo from-msg needs a message id");
+      if (positionals.length > 3) throw new Error(`Unexpected argument: ${positionals[3]}`);
+      parsed.memo.id = positiveWhole("message id", positionals[2]);
+    }
+    return parsed;
+  }
   if (!help && parsed.command === "send" && positionals.length > 1) {
     // script-access D243: a body on the command line would land in process listings and shell history.
     throw new Error("send reads the body from --body-file or stdin, never from the command line");

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 
 import { readBodyFile } from "./body-file.js";
 import { BridgeStore } from "./bridge-store.js";
@@ -6,6 +7,7 @@ import { CLAUDE_AWAITING_RECEIPT, claudeSessions } from "./claude-wake.js";
 import { parseCliCommand, type ParsedCliCommand } from "./cli-logic.js";
 import { readInbox } from "./inbox-read.js";
 import { retireAgent } from "./lifecycle.js";
+import { memoAdd, memoClose, memoFromMsg, memoList, memoNote, type MemoRecord } from "./memos.js";
 import { sendMessage } from "./send.js";
 import { VERSION } from "./version.js";
 import { agentsView, hostPresence, outboxView, sessionsView } from "./views.js";
@@ -33,6 +35,12 @@ Commands:
        [--include-expired] [--limit N] [--max-chars N] [--max-body-chars N] [--message-id ID [--body-offset N]]
                                   Print bridge_inbox's result for a script identity; records the read
   ack <script identity> --ids IDS  Acknowledge messages for a script identity (bridge_ack's result)
+  memo add <title> [--project P] [--high] [--from-session S] [--note TEXT] [--json]
+  memo list [--project P] [--all-projects] [--all | --done] [--limit N] [--json]
+  memo note <id> <text> [--json]
+  memo close <id> [--note TEXT] [--json]
+  memo from-msg <msg_id> [--title T] [--project P] [--high] [--json]
+                                  Manage local per-project memos linked optionally to messages
   help                            Show this help
   --version                       Print the agent-relay release this runtime was built from
 
@@ -248,6 +256,91 @@ async function send(parsed: ParsedCliCommand): Promise<number> {
   }
 }
 
+function defaultMemoProject(): string {
+  const name = basename(process.cwd()).trim();
+  return name && name !== "/" ? name : "default";
+}
+
+function formatMemoLine(record: MemoRecord): string {
+  const tag = record.priority === "high" ? "high" : record.status;
+  const source = record.sourceMsgId !== null ? ` msg#${record.sourceMsgId}` : "";
+  return `#${record.id} [${record.status}:${tag}] (${record.project})${source} ${record.title}`;
+}
+
+function memo(parsed: ParsedCliCommand): number {
+  const dbPath = mailboxPath();
+  if (!dbPath) return fail(NO_SCRIPT_MAILBOX, 2);
+  const options = parsed.memo;
+  const isRead = options.action === "list";
+  let store: BridgeStore;
+  try {
+    store = isRead ? new BridgeStore(dbPath, { readOnly: true }) : new BridgeStore(dbPath);
+  } catch (error) {
+    return fail(error);
+  }
+  try {
+    const project = options.project ?? defaultMemoProject();
+    if (options.action === "list") {
+      const status = options.all ? "all" : options.done ? "done" : "open";
+      const rows = memoList(store.database, {
+        project: options.allProjects ? null : project,
+        status,
+        limit: options.limit ?? undefined,
+      });
+      if (options.json) {
+        process.stdout.write(JSON.stringify({ memos: rows }) + "\n");
+      } else if (rows.length === 0) {
+        process.stdout.write(`No ${status} memos.\n`);
+      } else {
+        process.stdout.write(rows.map(formatMemoLine).join("\n") + "\n");
+      }
+      return 0;
+    }
+    if (options.action === "add") {
+      const created = memoAdd(store.database, {
+        project,
+        title: options.text as string,
+        priority: options.high ? "high" : "normal",
+        fromSession: options.fromSession,
+        note: parsed.note,
+      });
+      process.stdout.write((options.json ? JSON.stringify(created) : formatMemoLine(created)) + "\n");
+      return 0;
+    }
+    if (options.action === "note") {
+      const updated = memoNote(store.database, options.id as number, options.text as string);
+      process.stdout.write((options.json ? JSON.stringify(updated) : formatMemoLine(updated)) + "\n");
+      return 0;
+    }
+    if (options.action === "close") {
+      const closed = memoClose(store.database, options.id as number, parsed.note);
+      if (options.json) {
+        process.stdout.write(JSON.stringify(closed) + "\n");
+      } else {
+        const suffix = closed.sourceMsgId !== null ? ` (source message #${closed.sourceMsgId})` : "";
+        process.stdout.write(`${formatMemoLine(closed)}${suffix}\n`);
+      }
+      return 0;
+    }
+    const result = memoFromMsg(store.database, options.id as number, {
+      project,
+      title: options.title,
+      priority: options.high ? "high" : "normal",
+    });
+    if (options.json) {
+      process.stdout.write(JSON.stringify(result) + "\n");
+    } else {
+      const suffix = result.duplicate ? " (existing)" : "";
+      process.stdout.write(`${formatMemoLine(result.memo)}${suffix}\n`);
+    }
+    return 0;
+  } catch (error) {
+    return fail(error);
+  } finally {
+    store.close();
+  }
+}
+
 function help(): number {
   console.log(`agent-relay-bridge ${VERSION}\n\n${USAGE}`);
   return 0;
@@ -269,6 +362,7 @@ function main(): void {
     case "send": void send(parsed).then((code) => { process.exitCode = code; }); return;
     case "register-script-identity": process.exitCode = registerScript(parsed); return;
     case "inbox": case "ack": process.exitCode = inboxOrAck(parsed); return;
+    case "memo": process.exitCode = memo(parsed); return;
     default: process.exitCode = help();
   }
 }
