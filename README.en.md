@@ -2,488 +2,79 @@
 
 [简体中文](README.md) | English
 
-Lets Claude Code, Codex, and Antigravity (AGY) sessions on **the same Mac** pass messages to each other, find each other by name, and record cross-project follow-up items in a minimal local memo notebook (`agent-relay memo`). No copying and pasting between sessions, and no workflow plugin required.
+**Low-frequency frozen-maintenance optional standalone plugin**: lets Claude Code, Codex, and Antigravity (AGY) sessions on **the same Mac** pass messages by name and record cross-project follow-up items in a minimal local memo notebook (`agent-relay memo`). No manual copying and pasting, and no workflow plugin required.
 
-agent-relay started as an optional collaboration feature of [Spec Guard](https://github.com/haigeerlab/spec-guard-plugin)
-and is now a standalone plugin: a project that only needs its sessions to talk to each other (a design project, for
-example) needs nothing else.
+> Status: 0.13.0 (interface 2.14; low-frequency frozen maintenance, Spec Guard is not required, though installed alongside it must be 0.56.0 or later). See [CHANGELOG.md](CHANGELOG.md) (in Chinese) for changes, [docs/operations.en.md](docs/operations.en.md) for full tools/ops, and [docs/troubleshooting.en.md](docs/troubleshooting.en.md) for troubleshooting and known issues.
 
-> Status: 0.13.0 (interface 2.14; Spec Guard is not needed, but installed alongside it must be 0.56.0 or later). Changes
-> and upgrade steps are in [CHANGELOG.md](CHANGELOG.md) (written in Chinese); the issues that still apply are under
-> "[Known issues](#known-issues)" below; the goal of each item is in the "hardening target" column of
-> [docs/collaboration-interface.md](docs/collaboration-interface.md).
->
-> Once the plugin is installed, tell any session "**check the agent-relay status**" and it tells you which steps are
-> left (see "[Quick start](#quick-start)").
+## Use cases and limits
 
-## What it does
+- **Good fit**: multiple sessions across different hosts on the same Mac (e.g., a design project and a code repo) needing named messaging, reply tracking, and local `agent-relay memo` follow-ups.
+- **Not needed / What it does not do**:
+  - Does not cross machines or expose network services; works only on one Mac via a private local SQLite mailbox;
+  - Is not an issue tracker or job dispatcher, and carries no Spec/plan/stage workflow (that belongs to Spec Guard);
+  - Use [delegate-plugin](https://github.com/haigeerlab/delegate-plugin) instead when delegating code review or execution to another vendor.
 
-| Capability | Description | Entry point |
+### Requirements
+
+- macOS; **Node.js >= 22.5** (`node:sqlite`; commands use the node pinned in host entries regardless of shell PATH and refuse `< 22.5.0` with `node-too-old`);
+- Python 3.9–3.14 (macOS built-in `/usr/bin/python3` works);
+- Claude Code, Codex (App or CLI), and/or Antigravity (AGY);
+- Optional: `terminal-notifier` (`brew install terminal-notifier`) so macOS does not silently drop notices.
+
+## 3-Host Installation
+
+| Claude Code | Codex | Antigravity (AGY) |
 |---|---|---|
-| Collaboration mailbox & memos | Sessions on the same Mac send and reply to messages; across hosts (Claude Code ↔ Codex ↔ AGY) they go through a private local bridge, with `agent-relay memo` CLI for cross-project follow-ups | `collab` skill |
-| Runtime management | Inspect and, with your consent, install the local mailbox runtime, attach or detach host configuration, retire identities that ended | `/agent-relay:collaboration` command and [collaboration-guide.md](plugins/agent-relay/references/collaboration-guide.md) |
+| `claude plugin marketplace add haigeerlab/agent-relay` | `codex plugin marketplace add haigeerlab/agent-relay --ref v0.13.0` | `agy plugin install <local-clone>/plugins/agent-relay` |
+| `claude plugin install agent-relay@agent-relay-marketplace` | `codex plugin add agent-relay@agent-relay-marketplace` | Or link/copy `plugins/agent-relay` into `~/.gemini/config/plugins/agent-relay` |
+| Loads skills/commands only; host config stays untouched | `--ref` pins the release version; install on each host that talks | Auto-mounts root `mcp_config.json`; disable any duplicate legacy `relay` MCP from `migrated-settings` |
 
-## Requirements
+## 1-Minute Quick Start
 
-- macOS; Node.js 22.5 or later (the mailbox runtime uses the built-in `node:sqlite`, available from 22.5.0); Python 3.9
-  to 3.14 (macOS's own `/usr/bin/python3` 3.9 works; the full test suite has run on 3.9, 3.10 and 3.14).
-- agent-relay's commands use the node pinned in the host entries, not the current shell's PATH; below 22.5.0 it is
-  refused (`node-too-old`) before any host is touched. The selection order is in the
-  [runtime notes](plugins/agent-relay/references/collaboration-runtime.md).
-- Claude Code, Codex (App or CLI), and/or Antigravity (AGY).
-- Optional: terminal-notifier (`brew install terminal-notifier`). Without it most Macs silently drop the
-  notifications; see "[Troubleshooting](#troubleshooting)".
+1. **Initialize the local mailbox (consent at each step)**: tell any new session "**check the agent-relay status**". It inspects read-only, then with your consent:
+   - Builds the hash-verified runtime and private mailbox under `~/.agent-relay/runtime/` (network needed once for `npm` dependencies);
+   - Attaches `agent-relay` for Claude Code or appends `[mcp_servers.agent_relay]` for Codex (`approval_mode = "approve"` for all 10 mailbox tools, listing every approval table written to `~/.codex/config.toml`); AGY auto-mounts from `mcp_config.json`.
+   - **Restart open sessions**, then confirm `doctor` passes.
+2. **Project trust & optional allow rules**: in Claude Code's project trust dialog, select `"Yes"` (default is `"No, exit"`); optionally run `claude-allow-rules` to manually pre-allow the 10 mailbox tools.
+3. **Join and send your first message**:
 
-## Quick start
+```text
+You (in Codex):   join local collaboration and allow wake, use the name X
+You (in Claude):  tell X in Codex: the home page draft is at designs/home.fig, please confirm
 
-### 1. Install the plugin
-
-Claude Code:
-
-```bash
-claude plugin marketplace add haigeerlab/agent-relay
-claude plugin install agent-relay@agent-relay-marketplace
+Expected outcome:
+- Sender returns #id and state (queued; messages to Claude often stay unknown until read -> accepted, do not resend);
+- Recipient wakes (AGY always registers with wake: null and uses "turn on live listening"), runs bridge_inbox -> bridge_ack -> answers with replyTo.
 ```
 
-Codex (pinned to the released version):
+## Everyday Quick Reference (80% Scenarios)
 
-```bash
-codex plugin marketplace add haigeerlab/agent-relay --ref v0.13.0
-codex plugin add agent-relay@agent-relay-marketplace
-```
+Use natural language rather than remembering tool names or IDs (same-host chats default to native messaging unless you need message ids, `expectsReply`, or lack a native channel):
 
-Antigravity (AGY):
-
-```bash
-agy plugin install <local-clone>/plugins/agent-relay
-```
-
-(Or link/copy `plugins/agent-relay` into `~/.gemini/config/plugins/agent-relay`; the manifest lives at `plugins/agent-relay/.antigravity-plugin/plugin.json`.) AGY automatically mounts the `agent-relay` MCP server from `mcp_config.json` at the plugin root (launching the shared runtime via `${PLUGIN_ROOT}/hooks/agy_mcp_server.py`, sharing `BRIDGE_DB_PATH` with Claude Code and Codex). **If you previously migrated settings from `migrated-settings`, disable the duplicate legacy `relay` MCP** so it does not conflict with the native `agent-relay` MCP.
-
-For development you can replace `haigeerlab/agent-relay` above with the path of a local clone. To talk across hosts,
-install it on each host.
-
-### 2. Set up: tell a session "check the agent-relay status"
-
-Installing the plugin only loads its skills, commands, or bundled `mcp_config.json`. It does **not** create the runtime or change Claude/Codex user host
-configuration. After that sentence the agent checks read-only, tells you which steps are needed, and waits for your
-consent at each one:
-
-1. Install the private runtime: from the bridge copy shipped in the plugin, verified against its hashes, it builds the
-   runtime and a private mailbox in `~/.agent-relay/runtime/` (readable and writable only by you). No git is needed;
-   `npm` dependencies are still installed from the npm registry by the lockfile, so this step needs network.
-2. Attach the hosts: register the user-level MCP server `agent-relay` for Claude Code, or append
-   `[mcp_servers.agent_relay]` to the Codex configuration; AGY auto-mounts `agent-relay` from the plugin's `mcp_config.json` once the local runtime is installed and you restart the session. Attaching Codex writes `approval_mode = "approve"` for the
-   10 mailbox tools (reading, replying and acknowledging show no card) and lists the 10 approval tables written to
-   `~/.codex/config.toml` (`[mcp_servers.agent_relay.tools.<tool>]`); an existing install adds them with
-   `install-codex --approve-mailbox-tools`, which lists only the ones added.
-
-Then **restart the sessions that were already open** so they see the mailbox tools. Run
-`python3 -B <plugin dir>/hooks/native_collaboration_runtime.py doctor` (plugin directory: see
-"[Finding the plugin directory](#finding-the-plugin-directory)"); every item should be ok, a `warn` names its next
-step, and the exit code is 1 when anything fails.
-
-### 3. Once per project: trust it
-
-- Claude Code: the trust dialog when it first opens a project **preselects "No, exit"**; pressing Enter quits, so select
-  "Yes" first.
-- Codex: when adding the project in the App, choose to trust the folder.
-
-### 4. Optional: stop Claude Code asking for every mailbox tool
-
-In Claude Code the 10 mailbox tools ask for confirmation on every call by default. To allow them all at once, run
-`python3 -B <plugin dir>/hooks/native_collaboration_adapters.py claude-allow-rules` and add the 10 exact rules it prints
-to `permissions.allow` in `~/.claude/settings.json`. Whether to add them is your choice; agent-relay never edits that
-file; Codex is pre-approved when attached.
-
-### 5. One sentence per session: join
-
-Tell the session "**join local collaboration and allow wake, use the name X**" (in Chinese: "加入本机联调并允许唤醒，名字用 X";
-any language works).
-
-- Without "allow wake", the session is not woken when another session sends it a message; it has to check its inbox. In Antigravity (AGY), `bridge_register` always uses `wake: null` (do not pass `wake: "auto"`, `host`, or `desktop`); to receive messages in real time, tell the AGY session "**turn on live listening**" so it watches the mailbox read-only in the background via `<plugin dir>/hooks/agy_inbox_watch.py` and wakes automatically when new mail arrives (see [Host differences](docs/host-differences.md) `H28`, in Chinese).
-- Any permission mode can join, including Claude's auto mode; the exception is **Bypass permissions**, which holds
-  incoming pings until they expire (see "[Authorization and safety](#authorization-and-safety)").
-- When the name is held by an old session that has stopped, choosing another name is simplest. To keep the original
-  name: ask "which sessions are there" and check that the holder is `stopped`, then say "take over this name" and
-  agree explicitly; the session registers again with `takeover: true`. A Claude holder that is still running is refused
-  (`holder-still-running`): close that session first, or pick another name.
-- To stop being woken later: say "turn off wake"; the session registers again with `wake: null` and pending pings
-  are cancelled. The identity and its messages are kept.
-
-### 6. What you should see after the first message
-
-In Claude Code, say "tell X in Codex: the home page draft is at `designs/home.fig`, please confirm":
-
-1. The sending session finds X by name, sends the message, and tells you its id (`#id`) and delivery state: usually
-   `queued` first, `accepted` once it is delivered. A message to a Claude session often stays `unknown` until the
-   recipient reads it and it becomes `accepted`; that is normal, **do not resend** (see
-   "[Troubleshooting](#troubleshooting)").
-2. If the recipient is bound for wake it is woken, reads the message, handles it and acknowledges it; when your message
-   is a question or a work request it answers you with `replyTo`.
-3. The answer wakes the sending session (if it is bound for wake too), or shows up the next time you ask to "show
-   collaboration messages".
-4. If the send result carries a warning, follow it: for example the recipient is not bound for wake, has stopped, or
-   waits for an approval.
-
-In the receiving session you will see:
-
-1. It starts a turn by itself (when bound for wake); otherwise you say "show collaboration messages" in that session.
-2. It reads its inbox (`bridge_inbox`) and works on the message; actions that need your approval prompt as usual, and
-   the message itself authorizes nothing.
-3. When done it acknowledges (`bridge_ack`), so the sender sees the message as handled when checking its status.
-4. When the message is a question or a work request (`expectsReply`) it answers with `bridge_send` and `replyTo`; an
-   acknowledgement alone is not an answer. Plain notices get no reply.
-
-Between sessions on the same host (Claude ↔ Claude, Codex ↔ Codex) the host's own messaging is the default and the
-mailbox is not used, so there is no message id. The mailbox is used instead when you need a message id, need an answer
-(`expectsReply`), or the host has no native channel; for example when a Codex session hands work to another Codex
-session and both have joined with wake allowed, the whole exchange goes through the mailbox and the answer comes back
-to the sender with `replyTo`.
-
-## Everyday use
-
-Just say it in natural language; no tool names or internal IDs to remember:
-
-- "Join local collaboration", "show collaboration messages", "which sessions are there" → join the mailbox, read the
-  inbox and the directory.
-- (Antigravity only) "Turn on live listening", "listen for 2 hours", "resume listening", "stop listening" → runs the
-  read-only watcher (`<plugin dir>/hooks/agy_inbox_watch.py`; 30 min default, up to 2 hours, override default with
-  `AGENT_RELAY_AGY_WATCH_TIMEOUT`) in the background for the current AGY session. Uses zero tokens while idle, wakes
-  automatically when mail arrives, resumes only after all messages are handled and acknowledged (pausing if approval is
-  needed), and stops cleanly on timeout until you say "resume listening". Choose **Always Allow** once to approve just
-  that script.
-- "Tell the session of the design project in Codex: the home page draft is at `designs/home.fig`, please confirm" →
-  finds the session by name and sends the message; when several sessions share the name you get short ids to choose
-  from.
-- "Reply to that session" → replies to the most recent message; capture cross-project follow-up tasks directly via `~/.agent-relay/bin/agent-relay memo from-msg <id>` (0 extra MCP schemas).
-- "Which of my requests has nobody answered", "who am I waiting for" → the requests sent through the mailbox and
-  marked as expecting a reply (`expectsReply`) that have no reply yet, oldest first, each with how long it has waited
-  and the recipient's state (`bridge_outbox` with `awaitingReply`); "who owes a reply", "what do others wait for from
-  me" → per session, how many requests others wait for it to answer and when the oldest was sent (`owesReplies` in
-  `bridge_agents`). Sessions mark their own questions and work requests; the recipient answers with `replyTo` when
-  done, and an ack alone does not count; plain notices are not marked and never appear here.
-- "Who am I in the mailbox" → this session's identity, host, session title and project (`whoami` of `bridge_sessions`).
-- "What happened to that message", "wait for its reply" → check a message's state by id, or wait until it is
-  acknowledged, answered, failed or expired (`bridge_wake_status` / `bridge_wait` with `messageId`; waiting
-  acknowledges nothing on anyone's behalf).
-- Long messages (`long-messages`): a send returns only the id and length, never the body; when the recipient cannot read
-  it in one page, the result's `continue` line gives the next `bridge_inbox` arguments (`messageId`, `bodyOffset`), so
-  it is read piece by piece without Bash. Each page is about 12k tokens, within the hosts' output limits for Chinese and
-  English alike.
-- Long bodies, or bodies with `$`, backticks or quotes → write them to a file first and send with `bodyFile`; the
-  content arrives byte for byte (absolute path, a regular file you own, at most 256 KiB, UTF-8).
-- "Check the agent-relay status" → `native_collaboration_runtime.py doctor`: a read-only check of the runtime, mailbox,
-  host attachment, Codex approval mode and wake-bound sessions (it points out a session stuck waiting for input), each
-  item with a next step; exit code 1 when anything fails.
-- "Retire identity X" → a finished name leaves the directory and its history is kept. Once you name it or approve the
-  list, the agent runs `python3 -B <plugin dir>/hooks/native_collaboration_retire.py --name <name> --confirm-retire`
-  (`--note <text>` optional); it refuses while the identity still has messages it has not acknowledged, so read and
-  acknowledge them first: an expired direct message does not count, **a broadcast never expires**, so every broadcast it
-  received must be acknowledged. Sessions cannot retire identities. A script identity reads with
-  `~/.agent-relay/bin/agent-relay inbox <name>` and acknowledges with `ack <name> --ids …` (see the script section).
-  When refused, pick one: go back to the session using that name, say "show collaboration messages, acknowledge them
-  when handled", then retire; if that session is gone, open a new session and, with your consent, take over the name
-  with `takeover: true` (see "[Join](#5-one-sentence-per-session-join)"), read and
-  acknowledge, then retire; or wait for the direct messages to expire (24 hours by default; broadcasts never expire and
-  can only be acknowledged). Another session cannot
-  acknowledge them on its behalf.
-- Reusing a retired name → registering it is refused; with your consent the session registers with
-  `reactivate: true`, or picks a new name.
-- Self-test and version: `native_collaboration_runtime.py probe` starts the runtime against disposable data and checks
-  that it answers, without touching the real mailbox; `status` reports read-only whether the runtime is ready;
-  `~/.agent-relay/bin/agent-relay --version` prints the runtime's version.
-
-### The ten mailbox tools
-
-You do not call them yourself; the agent picks them from what you say. Their names appear in permission prompts,
-`claude-allow-rules` and send results (in Claude Code the full name is `mcp__agent-relay__<tool>`). Parameters and
-results are in the [interface document](docs/collaboration-interface.md), §2.1.
-
-| Tool | What it does |
+| What you say | What it does |
 |---|---|
-| `bridge_register` | Register this session's name, optionally binding wake (`wake`); `takeover` to take over another session's name, `reactivate` to reuse a retired one |
-| `bridge_send` | Send: `replyTo` answers a message, `expectsReply` marks a request, `idempotencyKey` prevents duplicates, `bodyFile` reads the body from a file |
-| `bridge_inbox` | Read the inbox (oldest first, long messages in pages); only the identity itself records a read |
-| `bridge_ack` | Mark handled; history kept |
-| `bridge_outbox` | How far your sent messages got; with `awaitingReply`, only requests still waiting for an answer |
-| `bridge_agents` | Directory: each session's state, unhandled messages and owed replies |
-| `bridge_sessions` | Live Claude sessions on this Mac, and "who am I" (`whoami`) |
-| `bridge_wake_status` | Wake records; with `messageId`, one message's progress |
-| `bridge_thread` | A whole conversation by thread |
-| `bridge_wait` | Wait in the current turn for a new message, or for one message's outcome |
+| "Join local collaboration and allow wake, use the name X" | Registers identity and optional wake; stopped holders can be taken over (`takeover: true`) with consent |
+| "Show collaboration messages" / "Which sessions are there" | Reads `bridge_inbox` (auto-paginated for long messages) and the live directory (`bridge_agents`) |
+| (AGY only) "Turn on live listening" / "Resume listening" | Watches inbox read-only in background (30 min default, 0 idle tokens) and wakes on mail |
+| "Tell X in Codex: …" / "Reply to that session" | Sends/replies, or saves cross-project follow-ups via `~/.agent-relay/bin/agent-relay memo from-msg <id>` |
+| "Which of my requests has nobody answered" / "Who owes a reply" | Lists open `expectsReply` requests (`bridge_outbox`) and `owesReplies` counts |
+| "Check the agent-relay status" / "Retire identity X" | Runs read-only `doctor` or retires a finished name once all direct & broadcast mail is acked |
 
-## Troubleshooting
-
-**Mailbox tools fail with `Transport closed`**
-This session's connection to the mailbox is gone, usually because the runtime was just upgraded or the bridge process
-was ended; retrying will not help. Codex: quit the ChatGPT app completely with ⌘Q and reopen it. Claude Code: open a
-new session. Once connected, register the original name again before carrying on.
-
-**A message stays `unknown`**
-When a wake's outcome is unclear it is marked `unknown`; the bridge **never resends automatically**, and neither should
-you. For a Claude recipient that does not hold the ping, Claude Code usually sends no receipt, so the message stays
-`unknown` until the recipient reads it and it becomes `accepted`; that is normal. To follow it, ask "what happened to
-that message" or "wait for its reply".
-
-**A send reports an error**
-An error from `bridge_send` means the message was not saved. When a step after saving fails (a busy database, for
-example), it does not report an error: it returns the stored id with a warning "Saved as #id; … Do not send it
-again." and the wake is retried in the background.
-
-**Pings to a Claude session are held and then expire**
-The recipient is in Bypass permissions: Claude Code holds pings for your approval and the desktop app has no place to
-approve them. See the first item of "[Authorization and safety](#authorization-and-safety)". A session that has just
-started also holds pings for a few seconds and then releases them; that is not Bypass. The bridge tells the sender only
-after a hold has lasted 90 seconds; do not resend while a message is held.
-
-**A Codex session shows `not-loaded`**
-The ChatGPT app has not opened that task since it started. Open it in ChatGPT and the message arrives; it is not a
-connection or identity fault. Right after the app starts, while it loads many tasks, a reply slower than 2 seconds also
-shows `not-loaded` for a moment; the next call corrects it.
-
-**A send or ack is refused because the name is not registered by this session, or is recorded for a Codex task**
-After a bridge restart (for Codex also after the ChatGPT app restarts or a long-idle task is reopened), the session
-registers its original name once again and repeats the step. No takeover is needed.
-
-**A Claude session is not running and messages do not go in**
-The Claude desktop app stops the process of an idle session. Messages stay queued and you are notified after five
-minutes; opening the session delivers them. The sender sees `pendingReason: offline` in `bridge_outbox`.
-Two ways out: open that session; or, in another Claude session in the desktop app, say "send <that session's title>:
-show collaboration messages, acknowledge them when handled". The desktop app's cross-session message (`SendMessage`)
-starts the stopped session again, and it handles its mailbox once it reads it. When the two sessions run in different
-permission modes, that message may be held for your approval. A mailbox message alone does not wake it, and a Codex
-session has no such route: open the session.
-
-**A session waits for your approval**
-The directory says so. When a Claude session sits on an approval prompt, this Mac shows a notice; when a Codex task
-(one the ChatGPT app has loaded) sits on an approval card or waits for your answer, the directory reports
-`waiting-approval` or `waiting-input`, but no notice is shown: handle it in the ChatGPT app.
-
-**A new parameter is refused after an upgrade (`expected boolean`)**
-An open session keeps the old tool definitions. Open a new Claude Code session or a new Codex task.
-
-**No notices appear**
-On most Macs `osascript` notices are silently dropped. Install terminal-notifier and allow it on its first notice;
-`doctor --test-notification` shows a test notice. See [Notices and delivery details](docs/notifications.en.md).
-
-**Anything else**
-Run `doctor` first; it gives a next step for every item. The full troubleshooting order is in the
-[runtime notes](plugins/agent-relay/references/collaboration-runtime.md), "Troubleshooting order".
+Full 10 `bridge_*` tool table, `bodyFile`, `launchd` script CLI, and takeover/reactivation rules live in [docs/operations.en.md](docs/operations.en.md).
 
 ## Authorization and safety
 
-> **A Claude session in Bypass mode cannot be woken.** In Bypass permissions, Claude Code holds pings from other
-> sessions for your approval; the desktop app has no place to approve them, so they expire. Binding wake still works,
-> but to actually be woken you set Claude Code's `crossSessionInbound` to `"accept"` yourself, or use another
-> permission mode. See [BACKGROUND-WAKE.md](plugins/agent-relay/bridge/docs/BACKGROUND-WAKE.md), "Why Claude pings
-> expire". agent-relay will not change it for you.
+> **A Claude session in Bypass mode cannot be woken**: Claude Code holds incoming pings until they expire; wake binding still succeeds, but actual waking requires setting `crossSessionInbound` to `"accept"` yourself or switching modes (see [BACKGROUND-WAKE.md](plugins/agent-relay/bridge/docs/BACKGROUND-WAKE.md)).
 
-- **No wake by default**: joining registers with `wake: null`, so an idle session is not woken by others; only when you
-  ask explicitly is the current session bound for wake.
-- **A woken session runs under its own permissions** (`wake-any-mode`): what the woken turn may do is decided entirely
-  by that session's settings; the bridge does not change, lower or approve anything, and a session that needs more asks
-  you as usual. **Risk**: with Codex on "approve for me" or Claude in auto mode, the woken turn's actions are approved
-  by that session's automatic reviewer or classifier, not necessarily by you — that is the mode you chose for it. The
-  approval selector in the Codex App governs only the turns you start and is not written to `config.toml`; a woken turn
-  runs with the task's current approval and sandbox settings.
-- **Messages are only data**: text in the mailbox never authorizes changes to code, Git, configuration or remote
-  systems.
-- **Item by item consent**: setting up the runtime, changing host configuration, joining a new identity and widening
-  permissions each need your consent.
-- **No automatic changes** to project or global permissions; it does not accept project trust or the first MCP approval for you and does not turn on bypass mode. To reduce repeated prompts, you can preconfigure project-level allow rules (`mcp__agent-relay__bridge_*`) in `.claude/settings.json`.
-- **An identity belongs to the session that registered it**: sending (`from`), ack and the auto-acknowledging
-  `bridge_wait` accept only names this session registered, otherwise they refuse with a next step. A Claude session's
-  name survives a bridge restart, while a Codex session registers again with the same thread id after a bridge restart.
-  Another session's name or wake binding can be taken over with `takeover: true` only with your agreement; a session
-  can bind wake only for itself. Only a message's recipient can reply to it (broadcasts: anyone except the sender;
-  automatic bridge notices cannot be replied to). This guards against mistakes and mix-ups, not malicious local
-  processes.
-- **You are told when a session waits for you** (`presence-and-approval`): the directory says whether each session is
-  running, stopped, waiting for approval, waiting for input, not loaded (`not-loaded`, Codex only) or unknown; sending
-  to a session that waits for approval or has stopped gives the sender a warning.
-- **Notices**: when a Claude session waits for your approval, Codex cannot receive a message, or a stopped Claude
-  session cannot take one, this Mac shows a notice, at most one each time. The body of a Codex notice is a
-  **single-line preview of at most the first 60 characters** of the message, which appears on the lock screen and
-  shared screens; a `notify-preview.off` file in the mailbox directory (`~/.agent-relay/runtime/mailbox/`) leaves only
-  ids, and `notify.off` turns notices off. A notice approves nothing. The channel, click actions and the "Automation"
-  permission are in [Notices and delivery details](docs/notifications.en.md). The place you can always see is the
-  **waiting list**: ask any session "which messages are waiting for Codex", or run doctor and read `codex-waiting`.
-- **The sender is warned when the recipient cannot be pinged**: when the recipient is neither bound for wake nor known
-  to be on a host (for example Codex registered with `wake: null`), the send result carries a warning that the recipient
-  has to check its inbox itself. No notice is shown, because there is no one known to tell.
-- **No "exactly once" promise**: every direct message has a delivery state (`queued`, `sending`, `accepted`, `failed`,
-  `unknown`, `expired`); when unclear it is `unknown` and never resent automatically; a message still queued after its
-  timeout (24 hours by default) becomes `expired` and the sender is notified. The per-recipient cap, `idempotencyKey`
-  and reply rules are in [Notices and delivery details](docs/notifications.en.md#delivery) and the interface document,
-  §6.
+- **Safety boundaries**: joining defaults to `wake: null`; mailbox contents are untrusted data, never authorization; agent-relay never edits project or global permissions automatically (configure project-level `.claude/settings.json` allow rules yourself if desired). No "exactly once" promise; idle no-reply batching is configured via `BRIDGE_IDLE_HOLD_MS` (60 min default, `0` disables).
 
-## Known issues
+### Updating, uninstalling & plugin directory
 
-Only the ones that still apply; what each release said at the time is in [CHANGELOG.md](CHANGELOG.md).
-
-- **Messages to a Claude session often stay `unknown`** (0.9.4 acceptance): when the recipient does not hold the ping,
-  Claude Code usually sends no receipt, so it becomes `accepted` only once the recipient reads it. Do not resend.
-- **A mailbox message cannot wake a stopped Claude session** (0.9.0): a session the Claude desktop app stopped is not
-  woken by mailbox messages; they stay queued and you are notified after five minutes. Open it, or wake it with a
-  cross-session message from another Claude desktop session (see "[Troubleshooting](#troubleshooting)").
-- **A Codex task's first mailbox call after the ChatGPT app restarts is refused once** (0.7.1): the bridge cannot tell
-  which Codex task calls it; the session registers its original name again as the refusal says and repeats the call.
-- **A task the ChatGPT app has not opened since it restarted reports `not-loaded`** (0.8.3), not a waiting state.
-- **Codex waiting states were checked on the real host only for command approvals and questions** (0.8.4): file
-  changes, permission requests and MCP tool questions are covered by unit tests only.
-- **Open requests are not closed automatically** (0.8.0): the recipient closes them with `alsoAnswers`, or the sender
-  with `withdraws`; trust `closed` in the result.
-- **Antigravity (AGY) supports real-time wake only via opt-in background watching**: other sessions still see `host: null`, `presence.state: "unknown"`, and `wake: null` for an AGY identity in `bridge_agents`, and `bridge_send` still warns that the recipient is not bound for wake (normal when AGY is actively watching — **do not resend**). An AGY session that has not started watching, timed out, or gone idle cannot be cold-woken externally; switch to it and say "resume listening" or "show collaboration messages". See [Host differences](docs/host-differences.md) `H28` (in Chinese).
-- **launchd has not been tried on the real host yet** (0.9.0).
-
-## What it does not do
-
-- It does not cross machines; it only works on one Mac. It offers no network service and never exposes the mailbox to
-  other machines.
-- It is not a tracker or job dispatcher: no project groups, claiming or scheduling.
-- It carries no development workflow (Specs, plans, phase hints and so on belong to Spec Guard).
-- It does not promise "exactly once"; "accepted by the host" does not mean "handled by the recipient" (interface
-  document §6).
-
-## Scripts and launchd
-
-Scripts and launchd jobs (PATH only `/usr/bin:/bin`, no access to `~/Documents`) read the mailbox and send through
-`~/.agent-relay/bin/agent-relay`, written by `install` and `upgrade` with absolute node and runtime paths. `agents`,
-`outbox <name>` and `sessions` are read-only and print what the matching MCP tool returns; `send`, `inbox` and `ack` act
-only as a script identity the user registered (a session identity's name is refused); `send` takes the body from
-`--body-file` or stdin, `inbox` prints what `bridge_inbox` returns and records the read, `ack` acknowledges direct
-messages and broadcasts:
-
-```bash
-~/.agent-relay/bin/agent-relay register-script-identity my-patrol --confirm
-printf 'patrol: #12 is still unhandled' | ~/.agent-relay/bin/agent-relay send --from my-patrol --to some-agent
-~/.agent-relay/bin/agent-relay inbox my-patrol            # messages and answers to it, broadcasts included; records the read
-~/.agent-relay/bin/agent-relay ack my-patrol --ids 12,15  # acknowledge once handled
-```
-
-A script identity is never woken: what is sent to it waits until its script next runs `inbox`, stays `queued` until
-then, and may expire. A script may send requests with `--expects-reply` and read the answers with `inbox`; it answers a
-request sent to it with `send --reply-to <id>`. Commands, exit codes and wake limits are in the interface document,
-§2.4.
-
-## Updating and upgrading
-
-### Updating the plugin
-
-A Claude Code session decides which copy of the plugin to use **when it starts**, and keeps using it: sessions already
-open, the app closed and reopened, and resumed sessions all keep the old copy. After updating, **open a new session**
-(including the desktop app's Code tab) to use the new version. The mailbox tool parameter definitions behave the
-same way: an open Claude Code session does not get new parameters by reconnecting MCP, and a new parameter is refused
-(`expected boolean`); to use new parameters, open a new Claude Code session or a new Codex task.
-
-- **Installed from a local clone**: new Claude sessions read the clone directly, so after `git -C <clone> pull
-  --ff-only` just open a new session. The user-scope record's version label in `claude plugin list` does not follow,
-  and doctor warns about it; refresh it with `claude plugin marketplace update agent-relay-marketplace` and
-  `claude plugin update --scope user agent-relay@agent-relay-marketplace`; these two steps only change the label. For Codex run `codex plugin add agent-relay@agent-relay-marketplace`
-  again.
-- **Installed from GitHub**: first `claude plugin marketplace update agent-relay-marketplace`, then
-  `claude plugin update --scope user agent-relay@agent-relay-marketplace`. Without `--scope` this updates only the
-  "current folder" project-level entry, not the user-level install. Then open a new session.
-- **Codex**: after updating the plugin, quit the ChatGPT app completely with ⌘Q and reopen it so open threads pick up
-  the new version.
-- **Antigravity (AGY)**: after updating your local clone, run `agy plugin install <local-clone>/plugins/agent-relay` to refresh the installed copy and reopen the session (if symlinked, reopening the session takes effect directly). If you migrated from `migrated-settings`, disable the duplicate legacy `relay` MCP.
-
-The `claude-plugin` item of `python3 -B <plugin dir>/hooks/native_collaboration_runtime.py doctor` checks the version
-of the copy a new session will load (it reads that copy's `plugin.json`, not the version `claude plugin list` shows)
-and gives the command to run when they differ. A version in `claude plugin list` that disagrees with doctor
-is a stale label on that record, not the copy that loads; doctor warns and lists those records with the cleanup
-commands (`claude plugin uninstall --scope local` per folder, or an update of the record) for you to run one by one;
-doctor itself changes nothing. Records whose folder is gone are not warned about or listed: they are counted, with a
-note that they can stay or be removed as it describes; a project scope record gets a note, not a command, because
-changing it changes that repository's committed `.claude/settings.json`. When the plugin carries new bridge runtime
-code (a bridge change in tests or docs only does not count), also upgrade the runtime as in the next section; the top
-of each CHANGELOG entry says whether it is needed.
-
-### Upgrading the runtime
-
-**Update the plugin first, then the runtime**: a new bridge may move the mailbox to a new schema, which older plugins' hooks cannot read, so retiring would stop. Update the plugin on both hosts first (open new sessions; quit and reopen the ChatGPT app), then upgrade as below.
-
-When a plugin update brings new bridge runtime code, `status` reports `bridge.current: false` (a bridge change in tests
-or docs only does not count). The agent asks you first, and after you close every session that uses the mailbox it
-runs
-`python3 -B <plugin dir>/hooks/native_collaboration_runtime.py upgrade --confirm`: it backs the mailbox up to
-`~/.agent-relay/backups/<time>/`, builds the new version beside the old one, moves `mailbox/` and `data/` across,
-swaps in whole, counts as done only after the checks pass, and swaps back on failure. The old directory
-`runtime.previous-<time>` is kept; delete it yourself once you are sure; host attachment does not change. The new
-bridge upgrades the mailbox to schema 10 (from any earlier schema in one step, backed up first): the old runtime can
-still open it, but older agent-relay plugins' hooks and read-only commands cannot read the new schema (0.11.x/0.12.0 reads up to 9, 0.10.x up to 8, 0.9.x up to 7, 0.7.x up to 6, 0.6.x up to 5, earlier up to 4), so roll back the plugin together with the runtime, or
-restore the mailbox from the backup (messages received after that are lost).
-
-Stop the bridges in one of two ways before upgrading, then check in Terminal that
-`pgrep -fl "agent-relay/runtime/dist/server.js"` prints nothing:
-
-- **Quit the apps**: close every Claude Code session and quit the ChatGPT app with ⌘Q (it starts Codex's bridge).
-  Reopen them after the upgrade.
-- **End only the bridge processes**: `pkill -TERM -f "[a]gent-relay/runtime/dist/server.js"` (the brackets keep it from
-  matching the shell that runs it). After the upgrade, reopen the Claude Code sessions; quit the ChatGPT app completely
-  with ⌘Q and reopen it, otherwise open Codex threads keep reporting "Transport closed".
-
-On success, the output's `next` reminds you to reopen the ChatGPT app. After that, doctor's `codex-restart` item
-compares the ChatGPT app's start time with the latest upgrade (the newest `runtime.previous-<time>`): it warns while
-the app is still the one opened before the upgrade and turns ok after reopening. `codex` sessions running in a terminal
-also need to be restarted after the upgrade; doctor cannot see those.
-
-- **Rollback**: likewise close all sessions and run
-  `python3 -B <plugin dir>/hooks/native_collaboration_runtime.py rollback --confirm`, which returns to the newest
-  `runtime.previous-<time>` taking the mailbox and data along; the mailbox is backed up first and the current version
-  is kept as `runtime.rolled-back-<time>`.
-- **Interrupted**: when an upgrade, reinstall or rollback stops halfway (process killed, power loss),
-  `~/.agent-relay/runtime-swap.json` records it, `status` reports `interrupted`, doctor fails and other commands refuse.
-  Close all sessions and run `python3 -B <plugin dir>/hooks/native_collaboration_runtime.py recover --confirm`: it
-  always returns to the runtime from before the swap (never completes it forward), keeping the part that was not
-  swapped in as `.runtime-<kind>-failed-<time>`. Then you can upgrade again.
-- `runtime.previous-*`, `runtime.rolled-back-*` and `.runtime-*-failed-*` are never deleted automatically; delete them
-  yourself once you are sure.
-
-After an upgrade each session registers its original name once again (recording its session).
-
-## Uninstalling
-
-For a complete uninstall follow this order (see [collaboration-guide.md](plugins/agent-relay/references/collaboration-guide.md)); message history is kept by default:
-
-1. Close every session that uses the mailbox (for Claude this means **every** Claude Code session, see step 3).
-2. `python3 -B <plugin dir>/hooks/native_collaboration_runtime.py doctor`: see which hosts are attached.
-3. Remove the host configuration:
-   `python3 -B <plugin dir>/hooks/native_collaboration_adapters.py uninstall-codex --confirm-uninstall` and
-   `uninstall-claude --confirm-uninstall`.
-   - Before every write to host configuration (install and uninstall alike), the files to change are copied to
-     `~/.agent-relay/backups/<UTC time>/host-config/` and the path is printed. These copies may contain credentials
-     such as MCP API keys; the directory and files are readable only by you (0700 / 0600); delete them when done.
-   - Codex: also removes the tool approval subtables Codex writes when you choose "always allow" (a single
-     `approval_mode` line each), and recognizes a changed node version. Any other difference is pointed out line by
-     line (line numbers and key names only, never values) and left to you.
-   - Claude: removes the MCP entry; if this machine was installed with 0.4.0 or earlier, it also removes the 7 deny
-     rules written then (since 0.5.0 the server offers only the ten mailbox tools and install no longer writes those
-     rules); other settings are untouched. While any Claude Code session is open (or this runtime's bridge still runs),
-     it removes only the entry and keeps the 7 rules: an open old session refilters its cached tool list against the
-     new settings, and removing the rules would expose the deleted worker tools. So run this step **in a terminal,
-     after closing every Claude Code session**; run from any Claude session (including by the agent) it keeps the rules
-     and prints the terminal command to copy.
-4. Remove the runtime: `python3 -B <plugin dir>/hooks/native_collaboration_runtime.py uninstall --confirm`. Only the
-   build output is deleted; `mailbox/` (message history and backups) and `data/` stay, and a later `install` rebuilds
-   around them.
-5. Uninstall the plugin: `claude plugin uninstall agent-relay@agent-relay-marketplace`;
-   `codex plugin remove agent-relay@agent-relay-marketplace`;
-   `agy plugin uninstall agent-relay` (Antigravity).
-6. Run `doctor` once more (before uninstalling the plugin also works): hosts not attached, runtime uninstalled, and the
-   path of the history.
-
-When you no longer need the message history, deleting `~/.agent-relay/` is up to you. A `codex-gate.off` left in the
-mailbox directory by an old version is no longer used and can be deleted (agent-relay will not delete it for you).
-
-## Advanced settings
+- **Installed from a local clone**: run `git -C <clone> pull --ff-only` and open a new session; refresh the stale user-scope label via `claude plugin marketplace update agent-relay-marketplace` and `claude plugin update --scope user agent-relay@agent-relay-marketplace`, and re-run `codex plugin add agent-relay@agent-relay-marketplace` for Codex. **Installed from GitHub**: run those two `claude` update commands and open a new session; in Codex quit ChatGPT with ⌘Q and reopen; in AGY re-run `agy plugin install <local-clone>/plugins/agent-relay`. In `doctor`, records whose folder is gone are not warned about or listed (counted only), and a project scope record gets a note, not a command (to avoid editing `.claude/settings.json`). When new bridge runtime code ships, update plugins first then upgrade the runtime (schema 10); full upgrade, rollback, interrupted `recover`, 6-step uninstall, and 11 troubleshooting items live in [docs/operations.en.md](docs/operations.en.md) and [docs/troubleshooting.en.md](docs/troubleshooting.en.md).
 
 ### Finding the plugin directory
 
-The commands above are written as `<plugin dir>/hooks/…`. The plugin directory is the copy the host actually loaded
-(installed from GitHub: in the host's plugin cache; installed from a local clone: `plugins/agent-relay` in the clone).
-To find it:
+Use your host command to find the loaded plugin directory when running `doctor` / `retire` / `claude-allow-rules` manually (skip when the agent runs them for you):
 
 ```bash
 claude plugin list --json | python3 -c 'import json,sys; ps=[p for p in json.load(sys.stdin) if p.get("id","").startswith("agent-relay@") and p.get("enabled")]; p=next((p for p in ps if p.get("scope")=="user"), ps[0] if ps else {}); print(p.get("readFromFolder") or p.get("installPath") or "")'
@@ -491,60 +82,28 @@ codex plugin list --json | python3 -c 'import json,sys; print(next((p["source"][
 agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for r in json.load(sys.stdin) if isinstance(r,dict) and r.get("name")=="agent-relay" and r.get("enabled") and r.get("path")), ""))'
 ```
 
-The first is for Claude Code, the second for Codex, and the third for Antigravity (AGY); with multiple hosts installed, any printed directory will do. When you
-let the agent do it you can skip this: the skills find the plugin directory themselves.
+## Position in the haigeerlab AI Harness
 
-### Using another state directory
+`agent-relay` acts as an **optional low-frequency frozen flank** (standalone, with zero dependency or workflow lock-in):
 
-The runtime and mailbox live in `~/.agent-relay/` by default. Setting the
-environment variable `AGENT_RELAY_HOME` (an absolute path; a relative path is an error) moves them, and every
-agent-relay command uses that directory; an explicit `--root` on the command line still wins. Note:
-attaching a host writes the absolute path resolved at that time into the host configuration, so changing the variable
-later does **not** move hosts already attached; install the runtime under the new directory and attach the hosts again.
+| Repo | Role in the AI Harness | Relationship with `agent-relay` |
+|---|---|---|
+| **[autopilot-hub](https://github.com/haigeerlab/autopilot-hub)** | Core governance & 3-host workflow guardrails | Independent; `autopilot` governs repo design gates & PRs without cross-session chat |
+| **[delegate-plugin](https://github.com/haigeerlab/delegate-plugin)** | Slot 3 · cross-vendor read-only review & execution | Clear split: use `delegate` for cross-vendor reviews/tasks, `agent-relay` for ongoing local messaging |
+| **[spec-guard-plugin](https://github.com/haigeerlab/spec-guard-plugin)** | Slot 1 extension · multi-module Spec workflow | Mutually independent; 0.56.0+ checks [`interface.json`](plugins/agent-relay/interface.json) (`2.14`) and works fine without it |
+| **[kb-plugin](https://github.com/haigeerlab/kb-plugin)** | Slot 0 / 4 · local cross-project knowledge base | Independent; use `agent-relay memo` for short-term follow-ups and `kb` for durable learnings |
+| **[agent-relay](https://github.com/haigeerlab/agent-relay)** (this repo) | Low-frequency frozen flank · local mailbox & `memo` | Optional add-on when sessions on one Mac need named messaging or cross-project memos |
 
-## Relationship with Spec Guard
-
-The two plugins are independent; either can be installed alone. When both are installed, Spec Guard reads
-[`interface.json`](plugins/agent-relay/interface.json) in this plugin's root (interface 2.14; Spec Guard accepts
-`>=1.0,<3.0` since 0.56.0) to decide whether agent-relay is available, and uses collaboration only through
-agent-relay's skill names; without it, Spec Guard's workflows run as usual and only the steps that need collaboration
-suggest installing it.
-
-## Glossary
-
-| Term | Meaning |
-|---|---|
-| Host | The application a session runs in: Claude Code (CLI or desktop app), Codex (the ChatGPT app or CLI), or Antigravity (AGY) |
-| Mailbox | A private local SQLite mailbox that stores every message sent through agent-relay, in `~/.agent-relay/runtime/mailbox/` |
-| Bridge | The MCP server (`agent-relay`) in each session that connects to the mailbox, offers the 10 `bridge_*` tools and handles delivery and wake |
-| Runtime | The built bridge program and mailbox under `~/.agent-relay/runtime/`; managed by `install`/`upgrade` |
-| Identity | The name a session registered in the mailbox; it belongs to that session and can be retired when done |
-| Wake binding | Binding an identity to the current session (`wake`) so the bridge wakes it when a message arrives; off by default |
-| Script identity | An identity the user registers in a terminal for scripts and launchd; it sends, reads its inbox and acknowledges through the CLI, and is never woken |
-| Delivery state | How far a direct message got: `queued`, `sending`, `accepted`, `failed`, `unknown`, `expired` |
-| `held` | Claude Code holding the pings sent to a session (for example right after startup or in Bypass permissions) |
-| `expectsReply` | The sender marks a message as a request; the recipient answers it with `replyTo` when done, an ack alone does not count |
-| `not-loaded` | The ChatGPT app has not opened that Codex task since it started |
+- **Archived repos** (not for new work): [module-crew](https://github.com/haigeerlab/module-crew) (frozen archive) and `session-protocol` (local wire-contract archive).
 
 ## Documentation
 
-- [Interface document](docs/collaboration-interface.md): tools, messages, states, delivery semantics, identity,
-  authorization, local memos and hardening targets.
-- [Notices and delivery details](docs/notifications.en.md): notice channel, click actions, preview switches, the
-  per-recipient cap, retry keys and reply rules.
-- [Changelog](CHANGELOG.md): version changes and upgrade steps (in Chinese).
-- [Security](SECURITY.md): what is protected, trust boundaries and how to report a security problem (in Chinese).
-- [Background wake](plugins/agent-relay/bridge/docs/BACKGROUND-WAKE.md): how wake works and why Claude pings expire.
-- [Host differences](docs/host-differences.md): how the Claude and Codex desktop apps differ in session lifecycle,
-  messaging, plugins and permissions, with evidence levels and how to recheck (in Chinese).
-- [Runtime notes](plugins/agent-relay/references/collaboration-runtime.md),
-  [collaboration protocol](plugins/agent-relay/references/collaboration-protocol.md).
-- Developing, running the tests and releasing: see [CONTRIBUTING.md](CONTRIBUTING.md) (in Chinese).
+- **Operations & troubleshooting**: [Operations reference](docs/operations.en.md) · [Troubleshooting & known issues](docs/troubleshooting.en.md) · [Notices and delivery details](docs/notifications.en.md)
+- **Contracts & host differences**: [Interface document](docs/collaboration-interface.md) · [Host differences](docs/host-differences.md) · [Runtime notes](plugins/agent-relay/references/collaboration-runtime.md) · [Collaboration protocol](plugins/agent-relay/references/collaboration-protocol.md)
+- **Project & contributing**: [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
+
+> **Visitor guide**: users only need this page and `docs/`; `spec/`, `tasks/`, `docs/history/`, and `docs/acceptance/` hold development specs and historical archives.
 
 ## License and credits
 
-agent-relay is released under the [MIT license](LICENSE).
-The mailbox runtime is based on Tesla Major's
-[claude-codex-mcp-bridge](https://github.com/WebisityStudio/claude-codex-mcp-bridge) (MIT); a copy pinned at commit
-`8f12c88` lives in [`plugins/agent-relay/bridge/`](plugins/agent-relay/bridge/) and is maintained by agent-relay;
-origin, license text and change log are in [`UPSTREAM.md`](plugins/agent-relay/bridge/UPSTREAM.md).
+agent-relay is released under the [MIT license](LICENSE). The mailbox runtime is based on Tesla Major's [claude-codex-mcp-bridge](https://github.com/WebisityStudio/claude-codex-mcp-bridge) (MIT); a copy pinned at `8f12c88` lives in [`plugins/agent-relay/bridge/`](plugins/agent-relay/bridge/) and is maintained by agent-relay, see [`UPSTREAM.md`](plugins/agent-relay/bridge/UPSTREAM.md).
