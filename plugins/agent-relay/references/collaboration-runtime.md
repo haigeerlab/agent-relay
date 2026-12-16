@@ -1,7 +1,7 @@
 # Native collaboration runtime
 
-agent-relay uses one private same-Mac bridge for Claude Code ↔ Codex communication. Same-host communication still
-prefers each host's built-in session tools. The bridge is not a network service, tracker, job queue, or authority
+agent-relay uses one private same-Mac bridge for Claude Code, Codex, and Antigravity (AGY) communication. Same-host communication still
+prefers each host's built-in session tools when available. The bridge is not a network service, tracker, job queue, or authority
 channel.
 
 ## Private data
@@ -35,9 +35,9 @@ python3 -B "$ROOT/hooks/native_collaboration_runtime.py" install
 ```
 
 The install command builds from the bridge copy shipped in the plugin (`bridge/`, checked file by file against
-`bridge/UPSTREAM.sha256`); it needs no git, but `npm ci` still needs network. It does not modify Claude or Codex config.
+`bridge/UPSTREAM.sha256`); it needs no git, but `npm ci` still needs network. It does not modify Claude, Codex, or AGY config.
 
-The delegation controller, `doctor`, the runtime's `install`/`upgrade`, identity retirement and the host adapters
+`doctor`, the runtime's `install`/`upgrade`, identity retirement and the host adapters
 (`install-claude`/`install-codex` and the printed configuration) use the node pinned in the host entries (order:
 `--node` → Claude entry → Codex entry → PATH), not the current shell's PATH; npm runs on that node during install,
 and `--npm` defaults to the npm beside it. A selected node below 22.5.0 is refused (`node-too-old`) before any host
@@ -72,7 +72,7 @@ python3 -B "$ROOT/hooks/native_collaboration_adapters.py" \
   uninstall-codex --confirm-uninstall
 ```
 
-Only an exact managed entry is removed. Edited Codex configuration fails closed with manual guidance. Mailbox
+Only an exact managed entry is removed. Edited Codex configuration fails closed with manual guidance. AGY mounts `agent-relay` automatically via the plugin's `mcp_config.json` (`hooks/agy_mcp_server.py`) once the runtime is installed. Mailbox
 history and runtime files remain.
 
 ## Session registration and wake
@@ -82,7 +82,7 @@ opaque suffix. The same session reuses its first successful identity.
 
 Default registration sets `wake: null`. Explicit wake binding is allowed only for the current trusted session and
 only after the user requests it. Claude uses verified `thisSession`; Codex uses the current task's trusted
-`CODEX_THREAD_ID`. Any permission mode may bind wake (`wake-any-mode`): a woken turn runs under that session's own
+`CODEX_THREAD_ID`; AGY always registers with `wake: null` (and may opt in to background read-only listening via `hooks/agy_inbox_watch.py` when the user asks). Any permission mode may bind wake (`wake-any-mode`): a woken turn runs under that session's own
 settings, which the bridge never changes or approves. A Claude session in Bypass permissions holds cross-session
 pings until they expire, so binding there does not wake it (bridge `docs/BACKGROUND-WAKE.md`, "Why Claude pings
 expire"); tell the user, never change the setting for them.
@@ -126,8 +126,7 @@ A retired name stays retired: `bridge_register` refuses it, with or without `tak
 
 Claude project trust, first MCP approval, and `.claude/settings.json` allow rules are independent. For smooth
 authorized work, the user may preconfigure only the exact `mcp__agent-relay__bridge_*` tools
-needed by the workflow. Review requires no extra edit tools; bounded development additionally needs explicit Edit,
-Write, and task-scoped Bash permission. agent-relay diagnoses missing rules but never writes them without a separate
+needed by the workflow. agent-relay diagnoses missing rules but never writes them without a separate
 request and never recommends bypass mode.
 
 ## Troubleshooting order

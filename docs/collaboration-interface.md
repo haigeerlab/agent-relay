@@ -20,9 +20,9 @@ How to read it:
 
 ## 1. Scope and versioning
 
-- **What it is.** A private same-Mac channel between Claude Code and Codex sessions: a durable mailbox,
-  best-effort wake of bound sessions, host-native routing for same-host pairs, and bounded cross-host session
-  delegation. Messages are data, never authority.
+- **What it is.** A private same-Mac channel between Claude Code, Codex, and Antigravity (AGY) sessions: a durable
+  mailbox, best-effort wake of bound sessions (plus opt-in read-only inbox watching for AGY), and a local per-project
+  memo CLI (`agent-relay memo`). Messages are data, never authority.
 - **What it is not.** Not a network service, not a tracker or job queue, not a cross-machine or
   cross-platform transport, not an authorization channel, not a general orchestrator. Upstream worker and
   orchestration tools were removed in 0.5.0 (§2.2).
@@ -54,11 +54,14 @@ How to read it:
   agent-relay 0.10.1 implements `2.13` (`outbox-stale-filter` D294–D296: stale outbox entries are left out by default; mailbox schema 8 unchanged).
   The next release implements `2.14` (`idle-wake-batching` D299–D305: batched pings for idle Claude recipients,
   explicit wake overrides, send warnings, a pending reason of `idle`, and mailbox schema 9 (`wake_jobs.explicit_wake`)).
+  agent-relay 0.13.0 keeps interface `2.14`, adds Antigravity (AGY) host support, removes `session-routing`,
+  `session-delegation`, `collaboration-ops`, and `state_migration.py` (`#224`), and upgrades the mailbox to schema 10
+  (`local-memo-cli`: adds the `memos` table for `agent-relay memo` with zero new MCP tools).
 - **Plugin version.** agent-relay follows its own semver, independent of Spec Guard. Its release notes state
   the interface version it implements.
 - **Spec Guard requirement.** Spec Guard requires interface `>= 1.0, < 3.0` (since Spec Guard 0.56.0; before it,
-  `< 2.0`) and checks it at run time
-  (section 11); no host manifest dependency is relied on, because Codex 0.160 has none [BL §Prerequisites].
+  `< 2.0`) and checks `interface.json` at run time; no host manifest dependency is relied on, because Codex 0.160 has
+  none [BL §Prerequisites].
 
 ## 2. Tool list
 
@@ -100,7 +103,7 @@ bridge releases the ping to the normal offline handling. A bridge starting with 
 | Runtime | `native_collaboration_runtime.py status \| probe \| install [--root --node --npm]`; status never creates the runtime; install refuses an existing root. S:plugins/spec-guard/hooks/native_collaboration_runtime.py:200-214 | `doctor` aggregates status, probe, host entries and identity — `ops-commands` (done: `doctor`, read only; identity is `whoami` in the bridge, since only the bridge knows its caller); since interface 1.4 (`upgrade-recovery` D104–D109): `rollback --confirm` (back to the newest `runtime.previous-*`), `recover --confirm` (an interrupted swap back to its starting runtime), and `status` state `interrupted` (a swap journal `runtime-swap.json` exists; other commands refuse) |
 | Host adapters | `native_collaboration_adapters.py claude \| codex` (print fragments), `install-claude \| install-codex`, `uninstall-claude \| uninstall-codex --confirm-uninstall`. [references/collaboration-runtime.md, S:plugins/spec-guard/references/collaboration-runtime.md:41-69] | Back up host settings before any write; complete uninstall that keeps history — `safe-uninstall` (done) |
 | Identity retire | `native_collaboration_retire.py --name <exact> --confirm-retire`; refuses unacknowledged deliveries (cleanup-gaps D59: expired ones do not count; the refusal lists up to ten blocking ids with their state); keeps backlog. S:plugins/spec-guard/references/collaboration-runtime.md:84-94; 12 retirements [BL §Cleanup] | Unchanged |
-| Delegation controller | `session_delegation_control.py [--state-root --native-root --node --claude-bin --codex-package-root] list \| permissions \| create \| continue \| status \| cancel`. `python3 -B …/session_delegation_control.py --help` | Unchanged (fixes in section 10 targets); node = `--node`, else the one the host entries pin, else PATH, refused below 22.5.0 before any write (round 2 R2-7, R2-1, `round2-fixes` D50) |
+| Delegation controller | Removed in `0.13.0` (`#224`; historical `session-delegation` CLI is no longer shipped) | Use the `delegate` plugin for cross-backend review or execution |
 | `whoami`, status/wait by message id, body from file | None (gaps h, i) [BL §Gap analysis, items h and i] | Provided — `ops-commands` (done: `bridge_sessions.whoami`, `bridge_wake_status`/`bridge_wait` with `messageId`, `bridge_send.bodyFile`; no new MCP tool, so host entries stay valid) |
 
 ### 2.4 Script commands (since interface 2.8, `script-access` D240–D245; `inbox` and `ack` since 2.11, `script-inbox-ack` D271–D275)
@@ -142,6 +145,20 @@ For scripts and launchd jobs, which have no PATH entry for node and cannot read 
   delivered message is unacknowledged: an expired direct message does not count, a broadcast never expires and must be
   acknowledged.
 
+### 2.5 Local memo CLI (since 0.13.0, `local-memo-cli`, mailbox schema 10)
+
+Local per-project memo primitives run through `~/.agent-relay/bin/agent-relay memo <action>` (requires `BRIDGE_DB_PATH`; adds zero MCP tools). Unless `--project P` is passed, `project` defaults to `basename(cwd)` (or `"default"` when empty/`"/"`).
+
+| Command | Arguments & options | Behavior & output (`--json` or one-line summary) |
+|---|---|---|
+| `memo add` | `<title> [--project P] [--high] [--from-session S] [--note TEXT] [--json]` | Inserts an `open` row in `memos` (`priority` `"normal"` or `"high"`). If `--note` is non-empty, initializes `notes` with `[<ISO>] <text>`. |
+| `memo list` | `[--project P] [--all-projects] [--all \| --done] [--limit N] [--json]` | Opens SQLite `readOnly`. Default filter is current project and `status = 'open'`; `--limit` accepts `1..200` (default `50`). Orders `priority = 'high'` first, then `id ASC`. `--json` returns `{"memos": [...]}`. Refuses `--project` + `--all-projects` and `--all` + `--done`. |
+| `memo note` | `<id> <text> [--json]` | Appends `[<ISO>] <text>` to `notes` and updates `updated_at` for memo `<id>` (positive integer). |
+| `memo close` | `<id> [--note TEXT] [--json]` | Sets `status = 'done'`, optionally appends `[<ISO>] <text>` to `notes`, and updates `updated_at`. |
+| `memo from-msg` | `<msg_id> [--title T] [--project P] [--high] [--json]` | Links a new memo to `messages.id = <msg_id>` (`sourceMsgId`, `fromSession = msg.from_agent`; default title is first non-empty line of `msg.body` up to 120 code points, or `Message #<msg_id>`). Idempotent on `source_msg_id`: returns `{"memo": ..., "duplicate": true}` (or ` (existing)` suffix) if already linked. |
+
+- **Exit codes.** `0` on success; `2` on CLI argument error or missing `BRIDGE_DB_PATH`; `1` on validation or database error (single-line message on stderr).
+
 ## 3. Message structure
 
 | Item | Current (baseline) | Hardening target |
@@ -151,6 +168,7 @@ For scripts and launchd jobs, which have no PATH entry for node and cannot read 
 | Agent | `name`, `capabilities`, `registered_at`, `last_seen`, `retired_at?`, `retired_by?`, `retire_note?`; wake binding in `wake_targets(agent, target)`. B:src/schema.ts:49-54, 82-84, 100-102 | Records the host identity it was bound from — `identity-check` (done: schema 5 `host_app`, `host_session`; Claude verified from the bridge environment, Codex as claimed) |
 | Wake job | `message_id`, `agent`, `target`, `state`, `attempt_id`, `attempts`, `retry_at`, `created_at`, `detail`, `pending_reason?`, `notified_at?`; unique `(message_id, agent)`. B:src/schema.ts:85-94, 104-105 | Unchanged shape; state rules in section 5 |
 | Reply | No reply-to field; a reply is an ordinary send on the same `threadId`. B:src/server.ts:159-200 | Replies carry the original message id; only its recipient may reply; same original + same text is de-duplicated (gaps f, g) — `idempotency`, `identity-check` (done in `idempotency`: `replyTo`, thread follows the original, same reply stored once unless it failed or expired; who may reply left to `identity-check`; done in `identity-check`: only the recipient, broadcasts by anyone but the sender, notices by nobody) |
+| Memo (schema 10) | Not present before `0.13.0` | `memos`: `id`, `project`, `title`, `status` (`open` \| `done`), `priority` (`normal` \| `high`), `source_msg_id?` (`REFERENCES messages(id)`), `from_session?`, `notes`, `created_at`, `updated_at`; indexes `(project, status, priority, id)` and partial `(source_msg_id) WHERE source_msg_id IS NOT NULL` (`bridge/src/schema.ts:197-210`) |
 
 ## 4. Session states
 
@@ -213,118 +231,40 @@ For scripts and launchd jobs, which have no PATH entry for node and cannot read 
 | Messages are data | Mailbox text never authorizes code, Git, ticket, configuration changes, or new sessions. S:plugins/spec-guard/skills/collab/SKILL.md:18-20 | Unchanged |
 | Codex manual approval | Under 请求批准 every mailbox tool call and controller run in a woken turn waits for a human; the App's "reduce prompts" dialog defaults Enter to 帮我批准 [BL §Findings 7] | `codex-gated-wake` D70: `install-codex` pre-approves the ten mailbox tools (`approval_mode = "approve"`), so a gated turn reads and replies without a card; execution still asks |
 
-## 9. Routing
+## 9. Routing (Removed in 0.13.0)
 
-| Item | Current (baseline) | Hardening target |
-|---|---|---|
-| Selector | `session_routing.py select` returns one `action` (`dispatch`, `observe`, `reconcile`, `stop`) and one `transport`, from facts `originHost`, `targetHost`, `authorizationState`, `targetResolution`, `nativeCapability`, `nativeDispatch`, `bridgeState`, `originJoined`, `targetJoined`; no message body in route JSON, argv, or logs. S:plugins/spec-guard/skills/session-routing/SKILL.md:20-34 | Optional facts `exchange` (`ask`, `assign`, `unknown`), `originWake`, `targetWake` (codex-request-via-mailbox D195); they change only Codex ↔ Codex. A `dispatch` may carry `nextStep` |
-| Claude ↔ Claude | `host-native-claude`: `ListAgents` + one `SendMessage`; nothing copied into the mailbox. S:plugins/spec-guard/skills/session-routing/SKILL.md:51-62; passed [BL §Results items 2-3] | Unchanged |
-| Codex ↔ Codex | `host-native-codex`: App thread tools (`list_threads`, `send_message_to_thread`, `wait_threads`); a turn-based exchange, authorized per sending task. S:plugins/spec-guard/skills/session-routing/SKILL.md:88-118; transport passed [BL §Results item 4] | Work requests (`exchange` not `ask`) use `agent-relay-bridge` with `routeReason: codex-work-via-mailbox` when both tasks are joined and wake-bound, and the answer returns with `replyTo` (D195); questions answered in the same turn stay native |
-| Claude ↔ Codex | `spec-guard-bridge` (the mailbox) is the primary transport. S:plugins/spec-guard/skills/session-routing/SKILL.md:122-123; passed both ways with wake [BL §Results items 5-6] | `agent-relay-bridge` (D1, D10), defined once in `session_routing.BRIDGE_TRANSPORT`; the pre-split label is refused |
-| Fallback | Only when the selector returns `spec-guard-bridge` with authorization, a ready bridge, and both sides uniquely joined; once; never after an unknown native dispatch. S:plugins/spec-guard/skills/session-routing/SKILL.md:36-39 | Unchanged |
+`session-routing` (`session_routing.py` and its skill) was removed in `v0.13.0` (`#224`). Cross-session communication between Claude Code, Codex, and Antigravity (AGY) now routes directly through `agent-relay:collab` and the local `agent-relay` mailbox.
 
-## 10. Delegation
+## 10. Delegation (Removed in 0.13.0)
 
-| Item | Current (baseline) | Hardening target |
-|---|---|---|
-| Permission intents | `safe-review`, `bounded-development`, `host-native`. S:plugins/spec-guard/hooks/session_delegation.py:27 | Unchanged |
-| Authority and horizon | Authority `direct-user`, `confirmed-user`, `agent-proposed`, `mailbox` (the last two cannot create); horizon `task`, `strict`, `batch`, `session`. S:plugins/spec-guard/hooks/session_delegation.py:25-28 | Unchanged |
-| Lifecycle | `create`, `continue`, `status`, `cancel` by friendly name with a short disambiguator; Claude uses background sessions, Codex the app-managed app-server. S:plugins/spec-guard/skills/session-delegation/SKILL.md | Unchanged |
-| Public JSON | `state`, `hostOperation`, `hostStatus`, `transport`, `dispatch`, `wake`, `receipt`, `response`, `resultDelivery` (`enqueued`, `pending`, `missing`, `unverified`, `recipient-unavailable`), `routeReason`, `prerequisite`, `disambiguator` [BL §Results items 7-9] | Unchanged, plus `diagnostic` on a Claude create that printed no parsable host id (`host-ref-missing`): Claude version, exit code or timeout, first stdout/stderr lines with paths removed — `delegation-fixes` |
-| Result return | Target sends the result to the origin's single wake-bound identity; origin is woken and acks. Passed both directions [BL §Results items 7, 9]. Thread key `spec-guard-result:<id>`, idempotency `spec-guard-result-send:…`, prompt tags `<spec-guard-result-route>`, `<spec-guard-control>`; Codex private server `spec_guard_delegation` | Same behavior; names `agent-relay-result:`, `agent-relay-result-send:`, `<agent-relay-result-route>`, `<agent-relay-control>`, `agent_relay_delegation` (D11); a pre-split key is refused (D12) |
-| Expiry argument | `--expires-at` takes integer epoch seconds; ISO strings exit 2; undocumented [BL §Findings 2] | Accepts and documents one format — `ops-commands` (done: ISO 8601 with an offset documented; epoch seconds still accepted) |
-| Concurrent create / continue | Neither path claimed the operation before reaching the host: two creates with one launch key both started a host session, two continues both sent a turn (0.4.0 architecture review) | Done in `delegation-claim` (D122–D125): the controller takes a per-delegation `flock` (`delegation/claims/<id>.lock`) around the adapter call; a second call answers `prerequisite: operation-in-progress` without reaching the host; a call that died half way leaves its operation in the file, and the next call records `unknown` and answers `previous-operation-interrupted` without launching again. Schema and `interface.json` unchanged |
-| Held create | A create held on a prerequisite still persists a named envelope, which later makes the name ambiguous and cancels as `unknown` [BL §Findings 3] | Done in `delegation-fixes`: name lookup leaves out never-launched rows when a launched one shares the name (D15); a row still `creating` cancels as `cancelled` without a host, while an attempted launch without a host id answers `unknown`/`host-ref-missing` and is never reported cancelled (D16, narrowed after live C7). The held row stays retryable with the same keys |
-| Claude round two | `continue` to an idle Claude target returned `held`/`target-busy` while `hostStatus=idle`, twice [BL §Findings 4]; passed on 2026-10-04 | Done in `delegation-fixes`: status and continue share one idle rule, so `(active, idle)` takes the round instead of `target-busy`; a working target stays busy, an unrecognised idle state is `target-status-unknown` (D17) |
-| Claude target lookup | The adapter lists `claude agents --json --all --cwd <project>`. On Claude Code 2.1.291 a background session started in a git worktree is filed under the main checkout, so `--cwd <worktree>` never lists it: the create answers `unknown` and every `continue` refuses (`delegation-is-not-ready-for-follow-up`) [round 1 finding 7; Task 4 capture in `tasks/delegation-fixes/todo.md`] | Done in `delegation-fixes`: list without `--cwd`, exact id, session and cwd checks (D19); `--bg` and `stop` output parsed after removing color codes, which a CLI started from a background Claude session adds, and host commands run with `NO_COLOR=1`; create waits up to 10 s, then answers `unknown` with `host-entry-pending` or `host-entry-invalid`, and the next status or continue binds a late entry (D18) |
-| Background prompts | A Claude background session in `default` mode hangs on any permission prompt; `dontAsk` avoids it [BL §Findings 6] | Controller launches only in a mode that cannot hang — `ops-commands` reports it (done: the controller already launches `dontAsk`/`plan`; `doctor` reports other wake-bound sessions that wait) |
-| Prerequisites | `held/project-allow-rules`, `held/project-trust`, `held/mcp-project-approval`, `held/host-permission-prompt`; read-only `permissions` preflight with `writesPerformed=false` [BL §Results items 8-9] | Unchanged |
+`session-delegation` (`session_delegation_control.py`, `delegation_scope_hook.py`, `delegation.sqlite`, and its skill) was removed in `v0.13.0` (`#224`). Cross-backend review and execution delegation belongs to the `delegate` plugin.
 
-## 11. Spec Guard's single entry
+## 11. Spec Guard integration (Updated in 0.13.0)
 
-Spec Guard reaches collaboration through exactly two things, defined here and implemented and enforced by
-`collaboration-boundary`.
-
-- **The detection helper.** One file in Spec Guard, `plugins/spec-guard/hooks/agent_relay_probe.py`. It takes
-  no message content, writes nothing, and prints one JSON object:
-  `{"state": "ready" | "not-installed" | "incompatible" | "runtime-not-ready" | "unknown", "interface": "<x.y>" | null, "required": ">=1.0,<3.0", "message": "<user-facing text>"}`.
-  It locates agent-relay through the host's own plugin listing (Claude installed-plugins record, `codex plugin
-  list --json`) and reads the interface version from `interface.json` at the agent-relay plugin root
-  (`{"interface": "1.0"}` from `packaging`, `"1.1"` since `cleanup-gaps` D62, `"1.2"` since `codex-gated-wake` D69, `"1.3"` since `acceptance-030-gaps`, `"1.4"` since `inbox-read-receipt` D101, which also carries `upgrade-recovery`'s runtime commands, `"2.0"` since
-  `delegation-hygiene` D170 for the round-2 batch, `"2.1"` since `awaiting-reply-view` D205, `"2.2"` since `read-own-sent` D214, `"2.3"` since `request-closing` D221, `"2.4"` since `agents-view-polish` D227; the `status` field and its output are unchanged). `interface.json` may also declare
-  `"status": [<argv>]`, a command run from the plugin root that prints `{"ready": true | false, "setup":
-  "<command>"}`; `ready: false` gives `runtime-not-ready` with that setup command, and no `status` field means
-  no runtime check. A failed probe (unreadable record, timeout, bad status output) reports `unknown`, never
-  `not-installed` (a failed check is not evidence about the plugin).
-- **agent-relay skill names in text.** Workflow docs and skills may tell the agent to use an agent-relay skill
-  by name (for example `agent-relay:collab`, `agent-relay:session-routing`). That is the only way they invoke
-  collaboration.
-
-What counts as a violation, checked by `collaboration-boundary` over every Spec Guard file outside the
-collaboration-owned list [BL §Inventory and coupling points]:
-
-| Forbidden reference | Examples |
-|---|---|
-| Collaboration module or file names | `native_collaboration_`, `session_routing`, `session_delegation`, `collaboration-runtime.md`, `collaboration-protocol.md` |
-| Collaboration skill or command paths inside Spec Guard | `skills/collab/`, `skills/collaboration-ops/`, `skills/session-routing/`, `skills/session-delegation/`, `commands/collaboration.md` |
-| Spec Guard's own collaboration skill and command names | bare `collab`, `collaboration-ops`, `session-routing`, `session-delegation`, `spec-guard:collab`, `/spec-guard:collaboration` (the `agent-relay:` prefixed names are the allowed form) |
-| Mailbox tool and server names | `bridge_register` and the other `bridge_*` tools, `spec-guard-native-collaboration`, `spec_guard_native_collaboration`, `agent-relay` MCP server name |
-| State paths | `~/.spec-guard/native-collaboration`, `~/.spec-guard/session-delegation`, `~/.agent-relay` |
-
-Plain words ("协作信箱", "mailbox", "agent-relay") and agent-relay skill names are allowed.
-
-Coupling points to cut [BL §Inventory and coupling points]:
-
-| # | Current | After the split |
-|---|---|---|
-| W1 | `ticket` skill sends through the `collab` mailbox | Names the agent-relay skill; if the probe is not `ready`, says so and skips the notification |
-| W2–W4 | Ledger and closeout text contrasting with "the Spec Guard collaboration mailbox" | Reworded to "the agent-relay mailbox" without internal names |
-| W5 | `validate.sh` runs thirteen collaboration tests | Tests move with the code; `validate.sh` runs the boundary check instead |
-| W6 | `test_skill_entrypoints.py` asserts session-delegation | Assertion moves to agent-relay |
-| W7 | README, optional-features, workflow, CLAUDE.md feature text | Point to agent-relay and the migration document |
-| W8 | `defect_guard.py` comment names a delegation module | Comment removed or generalized |
-| C1 | Adapters import `host_config_removal` | agent-relay ships its own copy (Spec Guard keeps the original for the ledger) |
-| C2 | Delegation imports `defect_guard.is_defect` | agent-relay ships its own copy or inlines the check |
+Spec Guard detects `agent-relay` at run time by reading `plugins/agent-relay/interface.json` (`interface` currently `"2.14"`, compatible range `>=1.0,<3.0`) and invoking its `status` command (`python3 -B hooks/relay_status.py`), which returns `{"ready": true | false, "setup": "<command>"}`. When ready, workflow docs invoke collaboration solely via the unified `agent-relay:collab` skill name. The historical pre-split coupling table (`W1–W8`, `C1–C2`) and retired helpers (`collaboration-ops` / `session-routing` / `session-delegation` / `agent-relay`'s `defect_guard.py` copy) are no longer active as of `v0.13.0`.
 
 ## 12. Detection and degradation
 
-| Probe state | Meaning | Spec Guard behavior |
+| `interface.json` / `status` state | Meaning | Consumer behavior |
 |---|---|---|
-| `ready` | agent-relay installed and enabled, interface within range, runtime status ready | Collaboration steps proceed through agent-relay skills |
-| `not-installed` | No enabled agent-relay plugin on this host | Workflow continues unchanged; any collaboration step prints the not-installed message and is skipped |
-| `incompatible` | Interface outside `>=1.0,<3.0` | Same as not-installed, with the found and required versions |
-| `runtime-not-ready` | Plugin present, mailbox runtime absent or invalid | Points to agent-relay's own setup command; Spec Guard never installs it |
-| `unknown` | The probe itself failed (timeout, unreadable listing) | Says the state could not be checked; never reports "not installed" |
-
-Rules:
-
-- No Spec Guard command, hook, or check fails because agent-relay is absent; phase injection never calls the
-  probe.
-- Not-installed message, verbatim:
-
-  > 协作能力已移到独立插件 agent-relay，当前未安装。工作流不受影响。安装与旧状态迁移见
-  > `docs/migrations/2026-10-07-collaboration-split.md`。
-
-  (The path is in the Spec Guard repository; published by Spec Guard's `collaboration-dependency` on 2026-10-07.)
-- `/spec-guard:collaboration` remains for one to two Spec Guard releases after the split: when the probe is
-  `ready` it hands off to agent-relay; otherwise it prints the message above. It is then removed.
-- Detection is at run time on both hosts; Codex 0.160 has no plugin-dependency field [BL §Prerequisites].
+| `ready` | `agent-relay` installed and enabled, interface within `>=1.0,<3.0`, runtime status ready | Collaboration steps proceed through `agent-relay:collab` |
+| `not-installed` | No enabled `agent-relay` plugin on this host | Workflow continues unchanged; collaboration step is skipped with install guidance |
+| `incompatible` | Interface outside `>=1.0,<3.0` | Same as not-installed, reporting found vs required versions |
+| `runtime-not-ready` | Plugin present, mailbox runtime absent or invalid | Points to `/agent-relay:collaboration` (from `relay_status.py` `setup`); consumer never installs it |
+| `unknown` | Check itself failed (timeout, unreadable listing) | Reports state could not be checked; never reports "not installed" |
 
 ## 13. State data and migration
 
-| Item | Current (baseline) | Hardening target |
+| Item | Current (v0.13.0) | Notes |
 |---|---|---|
-| Mailbox and runtime | `~/.spec-guard/native-collaboration/` (pinned bridge build, `mailbox/bridge.sqlite` 0600, `mailbox/backups/`, `data/`, `manifest.json`); 72 messages, 50 agents at baseline [BL §Local state] | `~/.agent-relay/runtime/` under the new parent `~/.agent-relay/` (D1, D9: the runtime installer refuses an existing root, so runtime, delegation records and backups are siblings); same file modes |
-| Delegation records | `~/.spec-guard/session-delegation/delegation.sqlite` (`delegations`, `authorizations`) [BL §Local state] | `~/.agent-relay/delegation/delegation.sqlite` (D1, D9): default since `cross-host-delegation`; existing records moved by `state-migration` |
-| Retired XATS history | `~/.spec-guard/collaboration/` [BL §Local state] | Not migrated, not deleted; mentioned in the migration document only |
-| Host entries | Claude user MCP `spec-guard-native-collaboration`; Codex `[mcp_servers.spec_guard_native_collaboration]` [BL §Local state] | Claude `agent-relay`, Codex `agent_relay` (D1); old entries removed only by exact match after the new ones work |
-| Permission rules | Project allow rules name `mcp__spec-guard-native-collaboration__bridge_*` [BL §Results item 9] | Users told the new rule names; Spec Guard and agent-relay never rewrite permission files |
-| Migration | None | `state-migration` (translation): detect old state → stop if a session is mid-turn or any Spec Guard delegation is non-terminal (D12) → copy everything to a timestamped backup under `~/.agent-relay/backups/` → migrate → verify counts of messages, acknowledgements, agents, wake jobs, delegations match → keep the old directories until the user confirms removal. Every step is confirmed; nothing is deleted silently |
-| Migration safeguards | None | Implemented in `state-migration`: copy-only (old directories, host entries and permission files never changed; every old database read goes through a file copy); blocks on a launched non-terminal delegation, on a never-launched one unless acknowledged (D12), on running old bridge servers (D13), and unless the agent-relay runtime is ready with an empty mailbox and no delegation database (D14); backup under `~/.agent-relay/backups/<UTC>/`; every table count verified. Since `state-migration-safety` (D116–D121): one migration at a time (a flock on the state root), refused while agent-relay's own bridges run, everything prepared beside the target and swapped in whole directories under a journal (`state-migration.json`), any failure or count mismatch puts the target back (`rolled-back`), a killed run is reported as `interrupted` and put back by `state_migration.py recover --confirm` (back only, never forward). `interface.json` unchanged (1.4) |
-| Backup before host config writes | None [BL §Gap analysis, item k] | Every host config write keeps a copy first — `safe-uninstall` (done: `backups/<UTC>/host-config/`, 0700/0600, may hold credentials, never printed) |
-| Uninstall | Exact entry removal; mailbox history kept; runtime directory left [BL §Gap analysis, item k] | Documented complete uninstall; history kept by default — `safe-uninstall` (done: Codex approval subtables removed with the table (round 1 finding 6), differences named by line; Claude deny rules removed — kept while any Claude Code session is open or a bridge runs (round 2 R2-10, `round2-fixes` D52); `native_collaboration_runtime.py uninstall --confirm` keeps `mailbox/` and `data/`) |
-| State root override | Bridge honours `BRIDGE_DB_PATH`/`XDG_DATA_HOME`; Spec Guard has `--root` only [BL §Gap analysis, item j] | Done in `test-isolation`: `AGENT_RELAY_HOME` (absolute; relative exits 2) relocates runtime, mailbox, delegation and backups for every entry point; flags still win; host entries keep the absolute paths written at attach time, so moving the root needs a re-attach; `scripts/validate.sh` runs every test with home, state root and host config dirs in a throwaway directory |
-| Bridge source | The runtime installer fetches upstream `8f12c88` with `git` and checks `rev-parse` | Done in `bridge-vendoring`: built from the plugin's `bridge/` copy, refused unless it matches `bridge/UPSTREAM.sha256`, no `git`; manifest marks `source: vendored` and the tree hash, and `status` reports `bridge {source, tree, current}` for git-installed and vendored runtimes alike. Upgrading an installed runtime (`upgrade --confirm`: backup, stage, move `mailbox/` and `data/`, swap, verify, keep the previous directory) is specified in `spec/bridge-vendoring.md` D26 and built by `delivery-state-machine` |
+| Mailbox, memos, and runtime | `~/.agent-relay/runtime/` (`mailbox/bridge.sqlite` 0600 with schema 10 including `memos`, `mailbox/backups/`, `data/`, `manifest.json`) | Relocated via `AGENT_RELAY_HOME` (absolute path); `install` refuses an existing root |
+| Delegation records & state migration | Removed in `0.13.0` | `delegation.sqlite` and one-time `state_migration.py` (from `~/.spec-guard/native-collaboration/`) were removed in `v0.13.0` (`#224`) |
+| Host entries | Claude user MCP `agent-relay`, Codex `[mcp_servers.agent_relay]`, AGY `mcp_config.json` (`hooks/agy_mcp_server.py`) | Claude/Codex managed by `native_collaboration_adapters.py`; AGY auto-mounted via plugin root `mcp_config.json` |
+| Permission rules | Project/user allow rules for `mcp__agent-relay__bridge_*` | Users manage their own allow rules (`claude-allow-rules` prints exact rules); agent-relay never rewrites permission files |
+| Backup before host config writes | `backups/<UTC>/host-config/` (0700/0600) | Created automatically before Claude/Codex host config writes; may hold credentials, never printed |
+| Uninstall | `uninstall-claude --confirm-uninstall`, `uninstall-codex --confirm-uninstall`, `native_collaboration_runtime.py uninstall --confirm` | Removes managed host entries and runtime build while preserving `mailbox/` and `data/` history |
+| State root override | `AGENT_RELAY_HOME` (absolute; relative exits 2) | Relocates runtime, mailbox, and backups for every entry point; `scripts/validate.sh` seals tests in a throwaway directory |
+| Bridge source | Built from `plugins/agent-relay/bridge/` verified file by file against `bridge/UPSTREAM.sha256` | `upgrade --confirm` backs up, builds beside old runtime, swaps `mailbox/` and `data/`, and keeps `runtime.previous-*` |
 
 ## 14. Gap and findings index
 

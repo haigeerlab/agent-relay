@@ -5,9 +5,7 @@
 
 ## 目标
 
-agent-relay 是从 Spec Guard 拆出的独立插件，让同一台 Mac 上的 Claude Code 与 Codex 会话互相发消息、按名字找到对方并在有限授权内委派会话，
-不需要安装 Spec Guard 的工作流。先平移：每个模块的行为与拆分前基线（`docs/baselines/collaboration-pre-split.md`）一致，以
-`docs/collaboration-interface.md` 的现状栏为准；平移版本通过第一轮接入联调后，再按加固目标栏逐项加固。
+agent-relay 是从 Spec Guard 拆出的独立插件，让同一台 Mac 上的 Claude Code、Codex 与 Antigravity（AGY）会话按名字互相发消息、查看通讯录，并通过本地备忘录（`agent-relay memo` CLI）跨项目跟进跨会话待办，不需要安装 Spec Guard 的工作流。原 `session-routing`、`session-delegation`、`collaboration-ops` 与 `state_migration.py` 已于 `v0.13.0`（`#224`）移除，日常交互收敛为单一 `collab` skill。
 
 <!-- 这一段是 Proposal 评审的目标指纹底本（`spec-digest.py` 计算）。
      改写目标会让已发布的 Proposal 被判为过期，所以改了先人工评审；追加模块不需要改这里。
@@ -19,11 +17,11 @@ agent-relay 是从 Spec Guard 拆出的独立插件，让同一台 Mac 上的 Cl
 |---|---|---|
 | acceptance-kit | 建立本仓库的测试运行入口与可复用的真实宿主验收脚本和清单，供平移、加固与两轮联调共用；修正迁出时读 Spec Guard 文件的 4 个测试，使迁入代码的测试全绿。 | — |
 | mailbox-core | 平移协作信箱与 native 传输：固定上游 bridge 的运行时、宿主适配器与身份退役，按决策 D1 改用 `agent-relay` MCP 服务名与 `~/.agent-relay/` 状态根，行为与基线一致。 | acceptance-kit |
-| session-routing | 平移统一会话路由：Claude↔Claude 走 ListAgents/SendMessage、Codex↔Codex 走 Codex App task/thread、Claude↔Codex 走信箱，回退规则与基线一致。 | mailbox-core |
-| cross-host-delegation | 平移跨宿主会话委派：授权意图、生命周期、结果回传与同名消歧，控制器与基线一致，基线记录的已知缺陷保持原样。 | mailbox-core, session-routing |
-| packaging | 双端插件清单与 marketplace、`interface.json`（接口 1.0）、README、安装与卸载说明，并在 Claude Code 与 Codex 上实装验证。 | mailbox-core, session-routing, cross-host-delegation |
-| state-migration | 检测 Spec Guard 时期的协作状态（`~/.spec-guard/native-collaboration/`、`session-delegation/` 与宿主中的旧 MCP 条目和权限规则），先备份再迁移到新名字并核验，不静默删除。 | mailbox-core, packaging |
-| delegation-fixes | 修复基线发现 3、4 与第一轮联调发现 7：等待前置条件的 create 不再让之后的同名会话产生歧义，从未启动的记录能干净取消；git worktree 里的 Claude 目标创建后能找到，列表对不上时下一次调用补绑而不是一直停在 unknown；空闲 Claude 目标第二轮不再误报 target-busy。在平移版本通过第一轮联调后、加固模块之前构建。 | cross-host-delegation, state-migration |
+| session-routing | 【已于 v0.13.0 退役移除】原统一会话路由（由单一 `collab` skill 接管）。 | mailbox-core |
+| cross-host-delegation | 【已于 v0.13.0 退役移除】原跨宿主会话委派（已归口 `delegate` 插件）。 | mailbox-core, session-routing |
+| packaging | 三端插件清单与 marketplace、`interface.json`、README、安装与卸载说明，并在 Claude Code、Codex 与 Antigravity（AGY）上实装验证。 | mailbox-core |
+| state-migration | 【已于 v0.13.0 退役移除】原一次性 Spec Guard 旧协作状态迁移脚本（`state_migration.py`）。 | mailbox-core, packaging |
+| delegation-fixes | 【已于 v0.13.0 退役移除】原委派修复。 | cross-host-delegation, state-migration |
 | test-isolation | 用一个环境变量把整个 agent-relay 状态根（信箱运行时、委派库、迁移备份）整体迁到别处，控制器、迁移与验收脚本都遵守；所有测试在临时状态根里运行，不读写真实的 ~/.agent-relay。加固模块中最先做，后续加固的测试都依赖它。 | mailbox-core, cross-host-delegation, state-migration |
 | bridge-vendoring | 把固定提交 8f12c88 的上游 bridge（TS 源码）收进 agent-relay 仓库，保留 MIT 署名与来源说明；运行时改为从仓内副本安装，不再 git clone 上游。只改来源和安装路径，行为与 8f12c88 完全一致；之后修改 bridge 的加固模块都依赖它。 | mailbox-core, test-isolation |
 | delivery-state-machine | 给信箱消息补上投递状态机（queued → sending → accepted、failed 或 unknown；queued → expired）：有歧义的提交标为 unknown 且绝不自动重放；排队超时后标为 expired、默认不再读出也不再送达，超时可配置并给出默认值建议；ack 让对应唤醒任务结束（发现 5）。同时实现 bridge-vendoring D26 规定的已装运行时升级命令。 | mailbox-core, bridge-vendoring |
@@ -38,7 +36,7 @@ agent-relay 是从 Spec Guard 拆出的独立插件，让同一台 Mac 上的 Cl
 | cleanup-gaps | 补上 0.2.0 清理测试遗留时发现的三个缺口：已过期的消息不再挡住身份退役，或拒绝时列出卡住的消息编号与状态；宿主明确拒绝（host-request-rejected）且线程从未建立的委派，cancel 在本地收尾为 cancelled，其他 unknown 仍不自动处理；register（含 takeover）遇到已退役的名字时拒绝，只有显式要求恢复时才重新启用，并在结果里写明原先已退役。 | delivery-state-machine, identity-check, delegation-fixes |
 | register-retired-hint | bridge_register 因名字属于另一个会话而拒绝时，若该名字已退役，拒绝信息同时写明退役时间与退役人，并说明恢复需要同时带 reactivate: true 和 takeover: true（0.2.1 验收观察 O1）；其他拒绝与成功路径不变。 | cleanup-gaps |
 | codex-gated-wake | Codex 处于自动审批（帮我批准 / approval_policy never）时协作不再无声卡住：消息到达时让用户看得见是哪个会话给 Codex 派了活；唤醒照常发出，但被唤醒的那一轮按轮改为用户审批、on-request、只读沙箱，任何执行都须用户批准，用户自己的对话设置不变；对端消息永远不能在无人批准时触发执行；唤醒只按绑定的 sessionId 精确定位线程；doctor 的 codex-approval 提示改为准确说法。 | identity-check, delivery-state-machine, ops-commands |
-| delegation-sidecar-race | 委派库检查 SQLite 附属文件时，另一连接 COMMIT 删除 -journal 不再抛出 FileNotFoundError：附属文件消失视为不存在，不安全的附属文件（符号链接、非普通文件、属主或权限不对）仍拒绝；以确定性测试复现该时序，并在 Python 3.9、3.10、3.14 上验证。 | cross-host-delegation |
+| delegation-sidecar-race | 【已于 v0.13.0 退役移除】原委派库附属文件竞态修复。 | cross-host-delegation |
 | acceptance-030-gaps | 补上 0.3.0 验收与升级时发现的缺口：发给既没绑定唤醒、宿主也未知的收件方时，发件结果警告对方要自己查收件箱才会看到（E1，Claude 与 Codex 收件方都适用，不发桌面通知）；README 写明横幅不出现时给“脚本编辑器”开通知权限；runtime upgrade 的备份目录与前一次备份同一秒撞名时不再报错要求重试。 | mailbox-core, codex-gated-wake |
 | ci-macos | 在 GitHub Actions 的 macOS 上为每个 PR 和 main 跑 scripts/validate.sh（含 bridge 的 npm run check），覆盖 Python 3.9/3.14 与 Node 22/24 的代表组合；doctor 打印实际使用的 python 与 node 的路径和版本；是否设为 main 的必需检查留给用户在跑绿后决定。 | bridge-vendoring, ops-commands |
 | notify-channel | bridge 的桌面通知在 terminal-notifier 已安装（只认固定路径）时优先用它，否则退回 osascript；以参数数组调用、只用 -title/-subtitle/-group，正文走标准输入，对端可控的名字以“-”开头或含换行也不会被当成选项；通知默认显示消息开头的简短预览（notify-preview.off 关闭）；doctor 的 notifications 按实际会用的通道判断是否获准。 | codex-gated-wake, acceptance-030-gaps |
@@ -48,9 +46,9 @@ agent-relay 是从 Spec Guard 拆出的独立插件，让同一台 Mac 上的 Cl
 | upgrade-recovery | 运行时 upgrade 与 reinstall 的目录切换可恢复：最后一步切换纳入回滚保护，进程中断后再次运行能识别半途状态并完成或回滚、数据不丢；reinstall 的临时目录唯一且只清理自己建的；新增 rollback --confirm 把运行时换回上一份并带走信箱与数据，同样要求会话全部关闭。状态迁移工具不在本模块。 | delivery-state-machine, acceptance-030-gaps, legacy-cli-cleanup |
 | retire-cli-guard | bridge 的 TS CLI（dist/cli.js retire）在没有 BRIDGE_DB_PATH 时拒绝执行并指向 native_collaboration_retire.py，不再退回上游默认库 claude-codex-bridge/bridge.sqlite、不打开或改动它；经 Python 脚本退役的行为、输出与退出码不变。 | legacy-cli-cleanup |
 | server-db-guard | bridge 的 MCP 服务（dist/server.js）在没有 BRIDGE_DB_PATH 时拒绝启动并说明要由 agent-relay 的宿主接入启动，不再退回上游默认库 claude-codex-bridge/bridge.sqlite、不打开或新建它；宿主接入、探针与委派照常显式传入路径，行为不变。 | retire-cli-guard |
-| state-migration-safety | 一次性状态迁移（state_migration.py migrate --confirm）独占执行且可恢复：同一时间只允许一次迁移，agent-relay 自己的 bridge 在跑时也拒绝；写入先在旁边准备好、核对行数后再换上，任何一步失败或进程中断都回到迁移前的样子，不留下“目标已有数据、无法重试”的半截状态；旧的 Spec Guard 目录照旧只读不动。 | state-migration, upgrade-recovery |
-| delegation-claim | 委派的创建与继续在对宿主产生任何外部效果（启动 Claude/Codex 会话、开始新一轮）之前，先在委派库里原子地认领这一次操作：同一委派同一时间只有一个调用能启动宿主，并发的另一个调用直接得到“正在进行”而不再启动；认领后若宿主明确未启动则释放，结果不确定时照旧记为 unknown；Claude 与 Codex 两个适配器同样处理。 | cross-host-delegation, delegation-fixes |
-| delegation-store-init | 多个进程同时首次创建委派库时不再报错：状态目录被别的进程抢先建好时照常校验后使用，空库的建表在一个写事务里做并在事务内复查，其他进程等它完成后看到完整的库；已有内容但结构不对的库照旧拒绝，私有目录与 0600 文件的检查不放松。 | cross-host-delegation, delegation-sidecar-race |
+| state-migration-safety | 【已于 v0.13.0 退役移除】原 `state_migration.py` 迁移并发保护与恢复。 | state-migration, upgrade-recovery |
+| delegation-claim | 【已于 v0.13.0 退役移除】原委派原子认领。 | cross-host-delegation, delegation-fixes |
+| delegation-store-init | 【已于 v0.13.0 退役移除】原委派库并发建表保护。 | cross-host-delegation, delegation-sidecar-race |
 | ack-wake-atomic | bridge_ack 记下确认与关闭对应唤醒任务在同一个事务里完成，一次确认多条消息也整体成功或整体不变：不再出现消息已确认、唤醒任务仍待发而再次提醒收件人的状态；确认的返回值、幂等与只能确认投递给自己的消息这些规则不变。 | delivery-state-machine |
 | upgrade-restart-note | 升级说明与 collaboration-ops 技能写明停 bridge 的两种方式及其后果：退出应用后重开即可；若用 pkill 结束 bridge，已打开的 Codex 线程会一直报 Transport closed，升级完成后要完全退出并重开 ChatGPT（Claude Code 会话重开即可），并给出不会匹配到自身的 pkill 写法；只改文档。 | upgrade-recovery |
 | ci-on-demand | CI 按改动决定是否跑测试：只改流程与记录文件（CLAUDE.md、AGENTS.md、spec/、tasks/、.agent/）时 4 个必需检查快速通过而不跑 validate；守护测试保证免检路径不被任何测试引用；每周定时全量运行一次，及早发现 runner 镜像漂移。 | ci-macos |
@@ -58,21 +56,21 @@ agent-relay 是从 Spec Guard 拆出的独立插件，让同一台 Mac 上的 Cl
 | presence-and-approval | 会话目录如实显示每个身份是运行中、已停止还是在等用户授权（读不到时显示未知）；发现会话卡在授权弹窗时提醒用户“某会话在等你授权”，只通知、不代为授权，同一次等待只提醒一次；是否另发 macOS 通知取决于宿主自身是否已提醒（实测后定）。 | wake-any-mode |
 | long-messages | 长消息不再撑爆上下文：bridge_send 的结果只返回 id、状态、正文长度与警告，不回显正文；收件箱与线程可按消息 id 分段读取单条长消息，不需要 Bash 读转存文件。 | durable-ordering |
 | mailbox-polish | 信箱的小修：离线消息送达后 deliveryState 不再停在 unknown；首次使用时给出一次性放行 bridge_* 工具的全局配置写法（只提示不代改）并在文档提醒信任弹窗默认选 No, exit；session-routing 技能把 heredoc 传 JSON 改成在 Codex 只读沙箱里也能用的管道写法。 | delivery-state-machine, session-routing |
-| delegation-cross-host | 委派只保留 Claude Code → Codex 与 Codex → Claude Code 两个方向：同宿主委派明确拒绝并删除 host-native 意图与同宿主路线，存量记录仍可查可取消；Codex 侧第一次 create 就走所需授权路径，不再先失败再重试；装了 delegate 插件时让给它，没装时由 agent-relay 接手，两个方向都能一句话创建并拿到回传结果。 | cross-host-delegation |
-| delegation-user-context | 委派创建时可选加载用户环境（用户级设置、插件与 skill），默认仍是只读沙箱；预检读取的设置来源与委派会话实际加载的一致：选中时读全局加项目，默认只读项目并说明全局 allow 对默认沙箱不生效。 | delegation-cross-host |
-| delegation-hygiene | 委派的范围与名字：创建时把审查范围写进约束并在结果里列出读过的文件，Claude 侧能做成按路径的硬限制时就做（Codex 侧保持软限制）；用户给的名字可作精确别名；提供清理卡在 creating/unknown 的旧记录的入口，先预览后确认。 | delegation-cross-host |
-| delegation-continue-parity | 委派续聊保留创建时的全部限制（权限模式、工具白名单、MCP、设置来源、审查范围钩子），委派库升到 schema 3 记录范围与状态原因；prune 只取消预览时列出的 id；预检认服务器级规则，范围钩子补齐 Glob 检查。 | delegation-hygiene |
+| delegation-cross-host | 【已于 v0.13.0 退役移除】原跨宿主委派收窄。 | cross-host-delegation |
+| delegation-user-context | 【已于 v0.13.0 退役移除】原委派用户环境加载选项。 | delegation-cross-host |
+| delegation-hygiene | 【已于 v0.13.0 退役移除】原委派审查范围与别名清理。 | delegation-cross-host |
+| delegation-continue-parity | 【已于 v0.13.0 退役移除】原委派续聊限制对齐。 | delegation-hygiene |
 | presence-polish | 审批提醒每个等待期提醒一次；只检查绑定唤醒的 Claude 会话，会话登记读不到时报未知；bodyOffset 越界报错、按 id 读到的过期消息标明已过期；已退役身份不再查在线状态。 | presence-and-approval |
 | install-docs-accuracy | 安装时列出写入 Codex 的 10 条审批规则；写明 Bypass 模式下消息会被扣住；README 改用安装后的实际路径；改正“从不编辑设置”的说法；JSON 一律按单引号规则引用；CHANGELOG 补上 --host-permission 与 0.6.1。 | delegation-continue-parity, presence-polish |
 | takeover-wake-rebind | bridge_register 带 takeover: true 并给出新的 wake 时，新绑定取代该名字在另一会话上的唤醒绑定，不再报“already bound to another session”；不带 takeover 的拒绝、wake: null 解绑与同会话重复注册的行为不变。 | identity-check |
-| claude-delegation-realhost | Codex → Claude Code 委派在真实宿主上走通：done 状态视为已停止以便续聊走到 --resume，委派会话的工具白名单加 ToolSearch 以加载信箱工具，注册缺失时由补发注册接住而不卡在 unknown，prune --help 文字更正。 | delegation-continue-parity |
+| claude-delegation-realhost | 【已于 v0.13.0 退役移除】原 Codex → Claude Code 委派真机修复。 | delegation-continue-parity |
 | install-truth | 说明与宿主实际一致：升级步骤写明 Claude 侧更新插件与重启会话，doctor 核对 Claude 实际加载的每份插件副本版本，session-routing 列出选路字段合法取值，collab 给出 bridge_register 调用示例并默认建议换名。 | install-docs-accuracy |
 | holder-still-running | bridge_register 带 takeover 时，原持有者是仍在运行的 Claude 会话就拒绝并报 holder-still-running；Codex 持有者或存活无法确认时照常放行，提示如实写明未能确认；0.6.2 委派接管自己已停止的旧会话不受影响。 | takeover-wake-rebind |
 | notice-location | 桌面通知写明是哪个会话、哪个项目、在哪里（Claude 桌面应用、终端 tty、后台会话、Codex 应用），点击通知把对应的应用或终端标签页带到前台；点击只切换窗口，不批准、不输入，命令和 URL 只用 bridge 核实过的值拼成。 | notify-channel, presence-and-approval |
-| delegation-status-read-only | 委派库不可写时（如 Codex 默认沙箱），只读的 status、list、resolve 和不带 --confirm 的 prune 用只读方式打开委派库并照常回答，不再报 state-not-writable；需要写入的命令、需要迁移或读不了的库仍如实报错。 | delegation-cross-host |
+| delegation-status-read-only | 【已于 v0.13.0 退役移除】原委派库只读查询修复。 | delegation-cross-host |
 | notice-click-focus | 点击终端会话的通知后，目标窗口不仅排到最前，还成为活动窗口（键盘焦点落在它上面），Terminal 与 iTerm 开着多个窗口时都成立；通知副标题里的位置在横幅上看得到。 | notice-location |
 | notice-click-live-tab | Terminal 里一个进程已结束的标签页报出和活动会话相同的 tty 时，点击通知落到仍有进程在跑的那个标签页，不再操作错的窗口；命令里仍只带校验过的 tty。 | notice-click-focus |
-| join-hint-on-missing-target | 按名字联系一个会话而对方还没加入本机联调时，路由选择器的停止结果带上下一步：一句可以直接复制到目标会话里的加入的话；联调名由当前会话按规则来起，这一步不新增任何带用户文字的命令。 | session-routing |
+| join-hint-on-missing-target | 【已于 v0.13.0 退役移除】原路由选择器缺少目标时的加入提示（由 `collab` 技能直接承担）。 | session-routing |
 | claude-offline-notice | 收件的 Claude 会话没有在运行（桌面应用可能在空闲时把它停了）、消息送不进去超过五分钟时，给用户发一条桌面通知，写明哪个会话、几条消息、最早一条何时发出；发件方查待处理消息能看到离线原因。 | notify-channel, presence-and-approval |
 | claude-offline-notice-fixes | 会话在运行但连不上（多个会话同时匹配、收件箱连不上或身份核验失败）时，待发原因标为连不上，不再当成离线、不再触发离线通知；已通知过的消息在之后的重试里保留“已尝试发桌面通知”的说明。 | claude-offline-notice |
 | codex-request-via-mailbox | Codex 会话给另一个 Codex 会话派活、双方都已加入联调时，请求与回复统一走信箱（回复用 replyTo 推回并唤醒发起方），不再优先原生消息；当场问答仍走原生，拿不准默认走信箱，一方没加入时走原生并提醒用户回复可能没人取。 | session-routing |
@@ -102,8 +100,9 @@ agent-relay 是从 Spec Guard 拆出的独立插件，让同一台 Mac 上的 Cl
 | outbox-stale-filter | bridge_outbox 默认不再列出已过期或收件方已退役的消息，结果用 hiddenStale 写明隐藏了几条，新增可选参数 includeStale 把它们列回来；collab 技能看发件箱时报隐藏条数；运行时 CLI 不加参数；只改查询、不删消息、不自动退役；接口 2.13，schema 8 不变。 | awaiting-reply-view, expiry-notice-reason, script-access |
 | idle-wake-batching | 不需要回复且发送方未显式要求唤醒的消息，在 Claude 收件会话空闲超过阈值（默认 60 分钟，BRIDGE_IDLE_HOLD_MS 可配，0 关闭）时不单独唤醒，提醒以单独状态攒住、不挡后面的提醒；收件会话活过来、有照常唤醒的消息或某条临近过期 1 小时时放出；唤醒原因新增 idle 并写明已攒住未唤醒；CLI 加 --wake；Codex 收件方不变；接口 2.14。 | durable-ordering, presence-and-approval, rewake-on-return, paused-session-link |
 | agy-inbox-watch | 纯 AGY 适配层按需只读后台监听（hooks/agy_inbox_watch.py + collab 规则与文档）：利用 AGY 后台任务退出自动唤醒机制监听未读直发与注册后广播，不修改共享 bridge/ runtime 与 schema，含防未 ack 死循环、防重复挂起与单次超时上限护栏。 | mailbox-core |
+| local-memo-cli | 新增本地按项目备忘录数据表 memos（信箱 schema 10）与 `~/.agent-relay/bin/agent-relay memo` 5 个纯 CLI 原语（add、list、note、close、from-msg），不新增 MCP 工具。 | mailbox-core |
 
-Build order: acceptance-kit → mailbox-core → session-routing → cross-host-delegation → packaging → state-migration → delegation-fixes → test-isolation → bridge-vendoring → delivery-state-machine → durable-ordering → idempotency → identity-check → ops-commands → safe-uninstall → round2-fixes → acceptance-kit-round2 → adapter-node → cleanup-gaps → register-retired-hint → codex-gated-wake → delegation-sidecar-race → acceptance-030-gaps → ci-macos → notify-channel → orchestrator-removal → legacy-cli-cleanup → inbox-read-receipt → upgrade-recovery → retire-cli-guard → server-db-guard → state-migration-safety → delegation-claim → delegation-store-init → ack-wake-atomic → upgrade-restart-note → ci-on-demand → wake-any-mode → presence-and-approval → long-messages → mailbox-polish → delegation-cross-host → delegation-user-context → delegation-hygiene → delegation-continue-parity → presence-polish → install-docs-accuracy → takeover-wake-rebind → claude-delegation-realhost → install-truth → holder-still-running → notice-location → delegation-status-read-only → notice-click-focus → notice-click-live-tab → join-hint-on-missing-target → claude-offline-notice → claude-offline-notice-fixes → codex-request-via-mailbox → upgrade-codex-restart-check → ack-records-read → waiting-list-all-hosts → rewake-on-return → codex-not-loaded → awaiting-reply-view → codex-identity-recovery → reply-own-message-guidance → read-own-sent → expiry-notice-reason → request-closing → agents-view-polish → accepted-unread-notice → codex-approval-presence → script-access → claude-plugin-label → runtime-mark-scope → post-090-bridge → post-090-docs → delivery-robustness → script-inbox-ack → release-commands → paused-session-link → outbox-stale-filter → idle-wake-batching → agy-inbox-watch
+Build order: acceptance-kit → mailbox-core → session-routing → cross-host-delegation → packaging → state-migration → delegation-fixes → test-isolation → bridge-vendoring → delivery-state-machine → durable-ordering → idempotency → identity-check → ops-commands → safe-uninstall → round2-fixes → acceptance-kit-round2 → adapter-node → cleanup-gaps → register-retired-hint → codex-gated-wake → delegation-sidecar-race → acceptance-030-gaps → ci-macos → notify-channel → orchestrator-removal → legacy-cli-cleanup → inbox-read-receipt → upgrade-recovery → retire-cli-guard → server-db-guard → state-migration-safety → delegation-claim → delegation-store-init → ack-wake-atomic → upgrade-restart-note → ci-on-demand → wake-any-mode → presence-and-approval → long-messages → mailbox-polish → delegation-cross-host → delegation-user-context → delegation-hygiene → delegation-continue-parity → presence-polish → install-docs-accuracy → takeover-wake-rebind → claude-delegation-realhost → install-truth → holder-still-running → notice-location → delegation-status-read-only → notice-click-focus → notice-click-live-tab → join-hint-on-missing-target → claude-offline-notice → claude-offline-notice-fixes → codex-request-via-mailbox → upgrade-codex-restart-check → ack-records-read → waiting-list-all-hosts → rewake-on-return → codex-not-loaded → awaiting-reply-view → codex-identity-recovery → reply-own-message-guidance → read-own-sent → expiry-notice-reason → request-closing → agents-view-polish → accepted-unread-notice → codex-approval-presence → script-access → claude-plugin-label → runtime-mark-scope → post-090-bridge → post-090-docs → delivery-robustness → script-inbox-ack → release-commands → paused-session-link → outbox-stale-filter → idle-wake-batching → agy-inbox-watch → local-memo-cli
 
 <!-- Spec Guard 按严格串行推进。为兼容上游格式，逗号分组会按左到右顺序展开为单模块步骤，不代表并行授权。 -->
 <!-- 加固模块（test-isolation、delivery-state-machine、durable-ordering、idempotency、identity-check、ops-commands、
