@@ -108,6 +108,7 @@ class Fixture:
                 {"name": "agent-relay", "source": "./plugins/agent-relay"}]}),
             plugin + ".claude-plugin/plugin.json": json.dumps({"name": "agent-relay", "version": self.version}),
             plugin + ".codex-plugin/plugin.json": json.dumps({"name": "agent-relay", "version": self.version}),
+            plugin + ".antigravity-plugin/plugin.json": json.dumps({"name": "agent-relay", "version": self.version}),
             plugin + "interface.json": json.dumps({"interface": "2.11"}),
             plugin + "bridge/package.json": json.dumps({"name": "agent-relay-bridge", "version": self.version}),
             plugin + "bridge/src/x.ts": "export const x = 1;\n",
@@ -376,9 +377,19 @@ class ReleaseCheckTests(unittest.TestCase):
         self.commit_release({"plugins/agent-relay/.codex-plugin/plugin.json": '{"version": "1.2.2"}'})
         self.check("version-mismatch")
 
+    def test_antigravity_plugin_version_differs(self):
+        self.commit_release({"plugins/agent-relay/.antigravity-plugin/plugin.json": '{"version": "1.2.2"}'})
+        self.check("version-mismatch")
+
     def test_plugin_version_invalid(self):
         self.commit_release({name: '{"version": "1.2"}' for name in (
-            "plugins/agent-relay/.claude-plugin/plugin.json", "plugins/agent-relay/.codex-plugin/plugin.json")})
+            "plugins/agent-relay/.claude-plugin/plugin.json",
+            "plugins/agent-relay/.codex-plugin/plugin.json",
+            "plugins/agent-relay/.antigravity-plugin/plugin.json")})
+        self.check("version-mismatch")
+
+    def test_antigravity_plugin_version_invalid(self):
+        self.commit_release({"plugins/agent-relay/.antigravity-plugin/plugin.json": '{"version": "1.2"}'})
         self.check("version-mismatch")
 
     def test_zh_readme_missing_ref(self):

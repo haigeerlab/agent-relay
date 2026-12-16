@@ -411,8 +411,8 @@ runs
 `~/.agent-relay/backups/<time>/`, builds the new version beside the old one, moves `mailbox/` and `data/` across,
 swaps in whole, counts as done only after the checks pass, and swaps back on failure. The old directory
 `runtime.previous-<time>` is kept; delete it yourself once you are sure; host attachment does not change. The new
-bridge upgrades the mailbox to schema 8 (from any earlier schema in one step, backed up first): the old runtime can
-still open it, but older agent-relay plugins' hooks and read-only commands cannot read the new schema (0.9.x reads up to 7, 0.7.x up to 6), so roll back the plugin together with the runtime, or
+bridge upgrades the mailbox to schema 10 (from any earlier schema in one step, backed up first): the old runtime can
+still open it, but older agent-relay plugins' hooks and read-only commands cannot read the new schema (0.11.x/0.12.0 reads up to 9, 0.10.x up to 8, 0.9.x up to 7, 0.7.x up to 6, 0.6.x up to 5, earlier up to 4), so roll back the plugin together with the runtime, or
 restore the mailbox from the backup (messages received after that are lost).
 
 Stop the bridges in one of two ways before upgrading, then check in Terminal that
@@ -522,15 +522,14 @@ suggest installing it.
 | Wake binding | Binding an identity to the current session (`wake`) so the bridge wakes it when a message arrives; off by default |
 | Script identity | An identity the user registers in a terminal for scripts and launchd; it sends, reads its inbox and acknowledges through the CLI, and is never woken |
 | Delivery state | How far a direct message got: `queued`, `sending`, `accepted`, `failed`, `unknown`, `expired` |
-| `held` | Two meanings: a delegation missing a prerequisite and not started (`held/<reason>`); or Claude Code holding the pings sent to a session |
+| `held` | Claude Code holding the pings sent to a session (for example right after startup or in Bypass permissions) |
 | `expectsReply` | The sender marks a message as a request; the recipient answers it with `replyTo` when done, an ack alone does not count |
 | `not-loaded` | The ChatGPT app has not opened that Codex task since it started |
-| Delegation | One side opens a new limited session on the other host to do work; the result comes back through the mailbox |
 
 ## Documentation
 
 - [Interface document](docs/collaboration-interface.md): tools, messages, states, delivery semantics, identity,
-  authorization, delegation and hardening targets.
+  authorization, local memos and hardening targets.
 - [Notices and delivery details](docs/notifications.en.md): notice channel, click actions, preview switches, the
   per-recipient cap, retry keys and reply rules.
 - [Changelog](CHANGELOG.md): version changes and upgrade steps (in Chinese).

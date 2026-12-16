@@ -40,7 +40,9 @@ hardening module and are skipped in round 1. "Same as current" means the hardeni
 | B7 | Claude, Codex | Try to bind wake in a session running with auto-approval | Binding is refused | Binding accepted in every mode, Claude and Codex — `wake-any-mode` (D142); the woken turn acts only within the session's own permissions. A Claude session in Bypass permissions binds, but Claude Code holds the ping until it expires: the record notes it as expected, not a failure 【加固】 |
 | B8 | any | Reply to a message as an identity that is not its recipient | Accepted (sender is free text today, gap g) | Refused ("Only <recipient> … may reply"); sending as a name another session registered is refused too — `identity-check` 【加固】 |
 
-## C. Delegation
+## C. Delegation (Removed in v0.13.0)
+
+> Removed in `v0.13.0` (`#224`): `session-delegation`, `session_delegation_control.py`, and `delegation.sqlite` are no longer shipped. Cross-backend review/execution delegation is verified in the `delegate` plugin; C1–C8 below are skipped in v0.13.0+ runs.
 
 Run once with a Claude origin and a Codex target, once with a Codex origin and a Claude target.
 
@@ -63,12 +65,12 @@ Run once with a Claude origin and a Codex target, once with a Codex origin and a
 | D2 | 4.1 | Check identity in each session | Host, session name, and project are correct | Same, through `bridge_sessions.whoami` 【加固】 |
 | D3 | 4.1 | Claude Code ↔ Codex in the same project, both directions | Messages and replies arrive (B4, B5) | Same as B4/B5 targets |
 | D4 | 4.2 spec-guard-plugin, split Spec Guard + agent-relay (project scope) | Run Spec Guard's workflows (phase injection, verify-artifacts, add-module, Proposal, ledger) | Same results as Spec Guard's baseline suites | Same as current |
-| D5 | 4.2 | Spec Guard collaboration calls | Only through `agent_relay_probe.py` and agent-relay skill names; Spec Guard's boundary check passes | Same as current |
-| D6 | 4.2 | `/spec-guard:collaboration` with agent-relay installed, then temporarily uninstalled | Hands off to agent-relay; without it, prints the not-installed message and the workflow continues | Same as current |
-| D7 | 4.2 | Legacy Spec Guard collaboration state present | Migration guidance; backup made first; no data lost | Same as current, also with macOS `/usr/bin/python3` 3.9 (round 2 R2-9) — `round2-fixes` |
-| D8 | 4.3 cross-project, four host pairs | Say "去 <宿主> 里找设计项目的会话，跟它联调" (Claude test sessions started with `allow (routing)`, which lets the selector run) | The target session is found; same-name sessions are disambiguated | Same as current |
-| D9 | 4.3 | Two-way message, then a design artifact handed over by path (Claude receivers started with `allow (routing)` from `preflight.sh --design <design project>`, which adds the Read rule) | Reply returns to the sender; the artifact is passed by reference, not content, and the receiver confirms it read it | Same as current |
-| D10 | 4.3 | Idle wake and repeated wake; delegation create, second round, stop | As B5 and C1–C5 | As B5 and C3 targets |
+| D5 | 4.2 | Spec Guard collaboration calls | 【已于 v0.13.0 移除/改写】原 `agent_relay_probe.py` 边界与多技能入口已收敛；Spec Guard 仅通过 `interface.json` 与 `agent-relay:collab` 协作 | Same as current |
+| D6 | 4.2 | `/spec-guard:collaboration` with agent-relay installed, then temporarily uninstalled | Hands off to `agent-relay:collab`; without it, prints the not-installed message and the workflow continues | Same as current |
+| D7 | 4.2 | Legacy Spec Guard collaboration state present | 【已于 v0.13.0 移除】`state_migration.py` 已移除，v0.13.0+ 不再执行旧数据迁移 | N/A (removed in v0.13.0) |
+| D8 | 4.3 cross-project, four host pairs | Say "去 <宿主> 里找设计项目的会话，跟它联调" | 【已于 v0.13.0 改写】原 `session-routing` / `allow (routing)` 已移除；通过 `collab` 与 `bridge_agents` 定位并消歧 | Same as current |
+| D9 | 4.3 | Two-way message, then a design artifact handed over by path | Reply returns to the sender; the artifact is passed by reference, not content, and the receiver confirms it read it | Same as current |
+| D10 | 4.3 | Idle wake and repeated wake (delegation part removed in v0.13.0) | As B5 | As B5 target |
 | D11 | 4.3 | Authorization negatives | Unbound not woken; auto-approved cannot bind; read-only refused | Unbound not woken; read-only refused; a peer message never stands in for the user's approval. Auto-approved sessions bind (`wake-any-mode`) 【加固】 |
 | D12 | 4.3 | Close the target session during delivery | — | Message marked `unknown`, never replayed — `delivery-state-machine` 【加固】 |
 | D13 | 4.3 | Let a queued message pass its expiry | — | Marked `expired`, not returned by default, never delivered later (D2) — `delivery-state-machine` 【加固】 |
@@ -93,12 +95,20 @@ shipped. Cite the module and decision when a result differs.
 | F7 | Claude → Codex | Create a `safe-review` with `--scope` on one directory | The result ends with "Files read:" inside the scope; Codex keeps the scope as a soft limit only — `delegation-hygiene` |
 | F8 | any | Run `doctor` after a runtime upgrade with the ChatGPT app still open from before | `codex-restart` warns; after ⌘Q and reopening it reports ok — `upgrade-codex-restart-check` (D196) |
 
+## G. Antigravity (AGY) & Local Memo CLI (v0.13.0)
+
+| Id | Host / Scope | Steps | Expected |
+|---|---|---|---|
+| G1 | AGY | Install `plugins/agent-relay` via `agy plugin install` (or symlink); open an AGY session and check `bridge_sessions.whoami` and `bridge_agents` | `mcp_config.json` mounts `agent-relay` MCP via `hooks/agy_mcp_server.py` sharing `BRIDGE_DB_PATH`; AGY registers with `wake: null`; `bridge_send` between AGY ↔ Claude/Codex succeeds |
+| G2 | AGY | Tell AGY session "开启实时接听", send a direct message from Claude/Codex, handle & `bridge_ack` in AGY | Background `hooks/agy_inbox_watch.py` exits on unread mail (`event: "message"`), AGY reads via `bridge_inbox`, handles, calls `bridge_ack`, and re-arms watching only after `remainingUnread == 0` |
+| G3 | CLI (`memo`) | Run `~/.agent-relay/bin/agent-relay memo add`, `list`, `note`, `close`, and `from-msg <msg_id>` (including `--json` and repeating `from-msg` on the same `<msg_id>`) | Schema 10 `memos` table stores per-project items; `list` reads read-only and orders `high` first; `note`/`close` append timestamped notes; repeated `from-msg` returns `duplicate: true` (` (existing)`) without creating a second memo |
+
 ## E. Cleanup
 
 | Id | Steps | Expected |
 |---|---|---|
-| E1 | Stop background test sessions; cancel delegated sessions | None left running; any `unknown` cancel recorded |
-| E2 | `scripts/acceptance/cleanup.sh <run>` (preview), then with `--confirm`; retire this run's delegated identities by exact name with `native_collaboration_retire.py --name <name> --confirm-retire` | Only `ar-acc-<run>-*` and the delegated identities listed in the record retired, history kept |
+| E1 | Stop background test sessions | None left running |
+| E2 | `scripts/acceptance/cleanup.sh <run>` (preview), then with `--confirm`; retire this run's test identities by exact name with `native_collaboration_retire.py --name <name> --confirm-retire` | Only `ar-acc-<run>-*` identities listed in the record retired, history kept |
 | E3 | Revert host and project permission changes listed in the record (Codex approval selector, temporary allow rules) | Each reverted change listed with who reverted it |
 | E4 | Remove test artifacts from the design project's agreed temporary directory | Removal reported; no other design-project file changed |
 | E5 | Confirm the guide plugin versions | Claude and Codex `spec-guard` unchanged from the start of the run |

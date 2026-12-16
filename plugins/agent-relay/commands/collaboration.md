@@ -1,5 +1,5 @@
 ---
-description: 查看、安装或接入本机 Claude Code／Codex native 协作运行时
+description: 查看、安装或接入本机 Claude Code／Codex／Antigravity（AGY）native 协作运行时
 allowed-tools: Bash, Read
 ---
 
