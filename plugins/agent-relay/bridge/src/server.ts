@@ -106,12 +106,6 @@ function main(): void {
     if (!status) throw new Error(`No message #${id}.`);
     return status;
   };
-  const defaultAgent = () => localAgents.at(-1) ?? "claude-main";
-  const projectFallback = () => {
-    const project = process.env.CLAUDE_PROJECT_DIR?.trim();
-    if (!project) throw new Error("projectPath is required: this session did not report a project directory.");
-    return project;
-  };
 
   log(`store ready at ${dbPath} (schema v${store.migration.to})`);
   if (store.migration.from < store.migration.to) {

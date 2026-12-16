@@ -15,7 +15,7 @@
   <img src="assets/bridge-demo.gif" alt="Claude Codex MCP Bridge send, wait, wake and acknowledge demo" width="900">
 </p>
 
-A local MCP bridge for Claude Code and OpenAI Codex. It gives a team of Claude and Codex conversations a durable SQLite mailbox and background pings between them.
+A local MCP bridge for Claude Code, OpenAI Codex, and Antigravity (AGY). It gives a team of Claude, Codex, and AGY conversations a durable SQLite mailbox, background pings for Claude/Codex (plus opt-in read-only inbox watching for AGY), and local per-project memos via the `agent-relay memo` CLI.
 
 > **agent-relay copy.** agent-relay 0.5.0 removed the upstream Codex workers (`ask_codex`, `review_with_codex`,
 > `bridge_orchestrate_codex`, `bridge_continue_codex`, `bridge_orchestration_wait`, `bridge_orchestration_status`) and the
@@ -24,8 +24,8 @@ A local MCP bridge for Claude Code and OpenAI Codex. It gives a team of Claude a
 
 ```text
 Claude Code ──stdio MCP──┐
-                         ├── local SQLite WAL store (private to your user)
-Codex       ──stdio MCP──┘
+Codex       ──stdio MCP──┼── local SQLite WAL store (private to your user)
+Antigravity ──stdio MCP──┘
 ```
 
 The default mode has no account, cloud relay, HTTP server or listening network port.
@@ -41,7 +41,7 @@ See [INSTRUCTIONS.md](INSTRUCTIONS.md) for copy-paste prompts.
 
 ## Features
 
-- Local SQLite WAL mailbox with versioned, backed-up migrations and daily backups
+- Local SQLite WAL mailbox and per-project `memos` table (schema 10) with versioned, backed-up migrations and daily backups
 - Direct messages, broadcasts, stable thread IDs and idempotency keys
 - Recipient-scoped acknowledgements, an outbox of what others have not handled, and agent retirement that closes finished work with a recorded reason
 - Recipient checks: unknown names are rejected with "did you mean" suggestions, and senders get warnings when a message is unlikely to be picked up
@@ -66,10 +66,9 @@ See [INSTRUCTIONS.md](INSTRUCTIONS.md) for copy-paste prompts.
 ## Requirements
 
 - Node.js 22.5 or newer
-- Claude Code
-- OpenAI Codex
+- Claude Code, OpenAI Codex, and/or Antigravity (AGY)
 
-The mailbox works anywhere Node and both MCP clients run.
+The mailbox works anywhere Node and the MCP clients run.
 
 Core tests run on macOS, Linux and Windows in GitHub Actions. Background pings and the live Claude Desktop plus Codex Desktop workflow were developed and verified on macOS.
 
@@ -84,6 +83,8 @@ python3 hooks/native_collaboration_adapters.py install-claude  # add the Claude 
 python3 hooks/native_collaboration_adapters.py install-codex   # add the Codex entry (300-second tool timeout)
 python3 hooks/native_collaboration_runtime.py doctor
 ```
+
+Antigravity (AGY) automatically mounts `agent-relay` from the plugin root `mcp_config.json` (which launches `${PLUGIN_ROOT}/hooks/agy_mcp_server.py` against the same `BRIDGE_DB_PATH`) once the runtime is installed.
 
 See agent-relay's README for upgrades, uninstalling and the steps that need a closed session.
 
@@ -102,7 +103,7 @@ Bind each conversation once:
 {"agent": "review-claude", "wake": "auto"}
 ```
 
-Claude sessions are detected automatically. For Codex, pass `{"app": "codex", "sessionId": "<task ID>"}` when `auto` cannot see the task ID. Then send normally, acknowledge after handling, and end the turn when no work remains. See [the background wake guide](docs/BACKGROUND-WAKE.md) for receipt states and limits.
+Claude sessions are detected automatically. For Codex, pass `{"app": "codex", "sessionId": "<task ID>"}` when `auto` cannot see the task ID. Antigravity (AGY) sessions always register with `wake: null` and can use the opt-in read-only watcher (`hooks/agy_inbox_watch.py`) for real-time notifications. Then send normally, acknowledge after handling, and end the turn when no work remains. See [the background wake guide](docs/BACKGROUND-WAKE.md) for receipt states and limits.
 
 When a ping cannot be delivered, the sender receives one automated notice from `bridge` explaining why and what to do. A Claude Code hold is announced only after it has lasted 90 seconds: a session that has just started holds input for a few seconds and then releases it. A hold that lasts usually means the session runs in Bypass permissions (Claude Code's `crossSessionInbound` setting). The bridge explains this but never changes that setting.
 
@@ -134,9 +135,19 @@ python3 hooks/native_collaboration_retire.py --name <agent> --confirm-retire
 python3 hooks/native_collaboration_runtime.py uninstall --confirm # keeps mailbox history
 ```
 
-The bridge's own CLI (`agent-relay-bridge`, not on `PATH`) keeps only `retire <agent> [--note TEXT] [--keep-backlog]`,
-which the retire script runs with `--keep-backlog`. Do not run `dist/cli.js` directly: without `BRIDGE_DB_PATH` it
-refuses (exit 2) instead of opening a default database (agent-relay retire-cli-guard D111).
+The bridge's own CLI (`~/.agent-relay/bin/agent-relay`, created by `install`/`upgrade` with `BRIDGE_DB_PATH`) also exposes `retire <agent> [--note TEXT] [--keep-backlog]` (run by `native_collaboration_retire.py --keep-backlog`), script-identity commands (`agents`, `outbox`, `sessions`, `send`, `register-script-identity`, `inbox`, `ack`), and local memo primitives (`memo add`, `memo list`, `memo note`, `memo close`, `memo from-msg`). Do not run `dist/cli.js` directly: without `BRIDGE_DB_PATH` it refuses (exit 2) instead of opening a default database (agent-relay retire-cli-guard D111).
+
+### Local memo CLI (`agent-relay memo`)
+
+Manage per-project follow-up memos stored in the shared mailbox (`memos` table, schema 10) without adding MCP tools (`--project` defaults to `basename(cwd)` or `"default"`):
+
+```bash
+~/.agent-relay/bin/agent-relay memo add "<title>" [--project P] [--high] [--from-session S] [--note TEXT] [--json]
+~/.agent-relay/bin/agent-relay memo list [--project P] [--all-projects] [--all | --done] [--limit N] [--json]
+~/.agent-relay/bin/agent-relay memo note <id> "<text>" [--json]
+~/.agent-relay/bin/agent-relay memo close <id> [--note TEXT] [--json]
+~/.agent-relay/bin/agent-relay memo from-msg <msg_id> [--title T] [--project P] [--high] [--json]
+```
 
 Retiring never deletes messages. Closed messages keep their history and a note saying why, recently active senders get one notice listing what was closed. The name stays retired: `bridge_register` refuses it unless the call passes `reactivate: true` (agent-relay change).
 
@@ -158,6 +169,7 @@ Schema changes are additive and versioned. Before migrating an existing mailbox,
 - Claude Code holds pings briefly while a session starts (released within seconds), and for sessions in Bypass permissions, where the desktop app has no prompt to approve them, so they expire. Sessions in other permission modes, or a deliberate `crossSessionInbound: "accept"` setting, avoid this. The sender is notified only of a hold that lasts more than 90 seconds and leaves the message unread.
 - Claude Code channels (`BRIDGE_CLAUDE_CHANNEL=1`) are supported as an opt-in push path, but Claude Code only listens when launched with its channel flags, which the desktop app does not expose.
 - Codex does not expose its task ID to MCP servers in every version, so `wake: "auto"` may need the ID passed explicitly.
+- Antigravity (AGY) has no external wake target (`host: null`, `wake: null`) and wakes only via its opt-in background watcher (`hooks/agy_inbox_watch.py`).
 - Registration proves discovery, not active processing. Acceptance of a ping is not completion of the work.
 - The transport is local to one machine.
 
