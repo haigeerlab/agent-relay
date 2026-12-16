@@ -9,7 +9,7 @@
 - 接口版本在 `plugins/agent-relay/interface.json`，与插件版本分开：删除或改名工具、字段、状态、命令，或收窄已接受的
   输入，是不兼容改动，接口主版本加一；只增加内容时次版本加一（见 [接口文档](docs/collaboration-interface.md) §1）。
   接口主版本变动前先和 Spec Guard 的负责人确认它接受的范围（目前 `>=1.0,<3.0`）。
-- 信箱 schema 与委派库 schema 有变化时，在 CHANGELOG 里写明，并说明回滚要连插件一起回滚。
+- 信箱 schema 有变化时，在 CHANGELOG 里写明，并说明回滚要连插件一起回滚。
 
 ## 发版前
 
@@ -21,7 +21,7 @@
 
 ## 发版 PR
 
-一个 PR，标题形如 `chore(release): agent-relay 0.x.y（接口 2.0，信箱 schema 5，委派库 schema 3）`，只改这些（提交与 PR 标题的类型
+一个 PR，标题形如 `chore(release): agent-relay 0.x.y（接口 2.14，信箱 schema 10）`，只改这些（提交与 PR 标题的类型
 只能是 feat、fix、docs、chore、test、ci、refactor，hub 的 `commit-format` 规则会拦下 `release:` 这类前缀）：
 
 - `plugins/agent-relay/.claude-plugin/plugin.json`、`plugins/agent-relay/.codex-plugin/plugin.json` 与
@@ -34,7 +34,7 @@
   - bridge 的运行时文件（`plugins/agent-relay/bridge/` 下的 `src/`、`package.json`、`package-lock.json`、`tsconfig.json`、
     `scripts/build.mjs`）有改动，写“bridge 有改动，要 `upgrade --confirm` 升级运行时”；
   - 只改了 hooks、skills、文档，或 bridge 里只改了测试、文档，写“运行时不用升级，更新插件并新开会话即可”；
-  - 再写一节“从上一版升级”，列出两个宿主各自的命令；Claude Code 从本地克隆装的，写 `git pull` 之后再跑
+  - 再写一节“从上一版升级”，列出三个宿主（Claude Code、Codex、Antigravity）各自的命令；Claude Code 从本地克隆装的，写 `git pull` 之后再跑
     `claude plugin marketplace update agent-relay-marketplace` 和
     `claude plugin update --scope user agent-relay@agent-relay-marketplace` 刷新用户级记录的标签，否则 doctor 报 warn
     （模块 `post-090-docs` D258）；
@@ -60,7 +60,7 @@ JSON：`{"schema": "agent-relay.release/v1", "step", "version", "status", ...}`�
 同意从哪来，这是调用方的责任。
 
 1. `python3 scripts/release.py check --pr <发版 PR 编号>`：确认 PR 已合并、远端 `main` 仍在合并提交、合并提交上的 CI 全部
-   通过、两份 `plugin.json` 版本一致、两份 README 的状态行和 `--ref` 是这一版、CHANGELOG 有这一版的章节、bridge 版本不高于
+   通过、三份 `plugin.json`（Claude、Codex、Antigravity）版本一致、两份 README 的状态行和 `--ref` 是这一版、CHANGELOG 有这一版的章节、bridge 版本不高于
    插件版本、这一版的 tag 还不存在。通过时报出影响：上一个 tag、接口版本从几到几、要不要升级运行时（`runtimeUpgrade`，
    按 `RUNTIME_FILES` 比较 bridge 的改动）。
 2. `python3 scripts/release.py prepare --version 0.x.y`：把合并提交的 `.claude-plugin` 和 `plugins/agent-relay` 解到一个新的
@@ -72,16 +72,16 @@ JSON：`{"schema": "agent-relay.release/v1", "step", "version", "status", ...}`�
 
 ## 发版后
 
-1. `python3 scripts/release.py install --version 0.x.y`，用户同意后加 `--confirm`：在两个宿主上更新插件。
+1. `python3 scripts/release.py install --version 0.x.y`，用户同意后加 `--confirm`：在 Claude Code 与 Codex 两个宿主上更新插件（Antigravity 见下面独立步骤或改走 `scripts/autopilot_release.py`）：
    - Claude Code 从本地克隆装的：克隆有未提交改动、不在 `main` 或不能快进时拒绝（`clone-not-clean`），否则
      `git pull --ff-only` 到标签所在提交；然后 `claude plugin marketplace update agent-relay-marketplace` 和
      `claude plugin update --scope user agent-relay@agent-relay-marketplace`，刷新用户级记录的标签，否则 doctor 报 warn
      （模块 `post-090-docs` D258）。
    - Codex：先把 `config.toml` 备份到本机记录目录，只把 `[marketplaces.agent-relay-marketplace]` 的 `ref` 一行改成
      `v0.x.y`（段缺失或 `ref` 不唯一时拒绝，文件不动；本地路径来源不改），再 `codex plugin add agent-relay@agent-relay-marketplace`。
-   - Antigravity（AGY）：在发布提交上运行 `agy plugin validate --json ./plugins/agent-relay`（确认 0 个错误），并通过 `agy plugin install <本地克隆>/plugins/agent-relay` 更新 `~/.gemini/config/plugins/agent-relay` 后重开 AGY 会话（提醒从 `migrated-settings` 迁移的用户停用重复的旧 `relay` MCP）。
-   - 最后把各宿主正在用的副本逐个文件和 `MANIFEST.json` 比对，有缺、多、不同的文件就报 `failed` 并列出来。终端输出可能
+   - 最后把上述两个宿主正在用的副本逐个文件和 `MANIFEST.json` 比对，有缺、多、不同的文件就报 `failed` 并列出来。终端输出可能
      乱序，以安装后的文件为准。
+   - **Antigravity（AGY，独立手动 / `autopilot_release.py` 步骤）**：`scripts/release.py` 不负责安装或核对 AGY；在发布提交上单独运行 `agy plugin validate --json ./plugins/agent-relay`（确认 0 个错误），并通过 `agy plugin install <本地克隆>/plugins/agent-relay` 更新 `~/.gemini/config/plugins/agent-relay` 后重开 AGY 会话（提醒从 `migrated-settings` 迁移的用户停用重复的旧 `relay` MCP）。
 2. `python3 scripts/release.py upgrade --version 0.x.y`：`check` 判定不用升级运行时（只改 hooks、skills、文档，或 bridge 里只改
    测试、文档）时直接跳过。要升级时，**先由用户关掉所有用到信箱的会话**（Claude Code 会话，并用 ⌘Q 退出 ChatGPT）；命令从不
    停 bridge、不退出任何应用。用户同意后加 `--confirm`：还有 bridge 在跑就报 `waiting-on-user`（退出码 3），什么都不改；
@@ -91,7 +91,7 @@ JSON：`{"schema": "agent-relay.release/v1", "step", "version", "status", ...}`�
    `doctor` 和 `status`。doctor 有 fail 报 `failed`；运行时该升级没升、Claude 插件检查不是 ok、ChatGPT 还没在升级后重开，报
    `waiting-on-user` 并写出用户要做什么；环境类的 warn 按 doctor 给的下一步处理。
 4. `python3 scripts/release.py evidence --version 0.x.y [--output <仓库外的文件>]`：把本机记录汇总成一段 Markdown（合并提交、
-   标签、Release、影响、两个宿主的副本、运行时升级、冒烟结果、还等用户做的事），缺的步骤会写出来；`--output` 不能在仓库里。
+   标签、Release、影响、Claude Code 与 Codex 两个宿主的副本、运行时升级、冒烟结果、还等用户做的事；AGY 验证结果需另行补充），缺的步骤会写出来；`--output` 不能在仓库里。
 5. 请协调会话在新会话里做真实宿主验收，按 [验收清单](docs/acceptance/checklist.md) 里涉及这一版的条目。
 6. 验收中发现的问题进下一版，不改已发布的标签。
 
