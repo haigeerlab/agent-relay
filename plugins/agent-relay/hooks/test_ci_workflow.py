@@ -1,4 +1,4 @@
-"""The CI workflow runs the local validation on macOS with least privilege (ci-macos D80, D80a, D82), skips it when
+"""The CI workflow runs validation on ubuntu-24.04 with least privilege (ci D80, D80a, D82; darwin-only tests run on local Mac), skips it when
 only exempt paths changed and runs it weekly (ci-on-demand D135-D139).
 
 Plain text checks (no YAML library): the file is small and its shape is fixed by the spec.
@@ -49,16 +49,16 @@ class CiWorkflowTests(unittest.TestCase):
                 use,
             )
 
-    def test_macos_15_full_matrix(self):
-        self.assertIn("runs-on: macos-15", self.text)
-        self.assertRegex(self.text, r"python: \['3\.9', '3\.14'\]")
-        self.assertRegex(self.text, r"node: \['22', '24'\]")
-        self.assertIn("timeout-minutes: 20", self.text)
+    def test_ubuntu_24_matrix(self):
+        validate = self.text.split("\n  validate:\n", 1)[1].split("\n  # C7:", 1)[0]
+        self.assertIn("runs-on: ubuntu-24.04", validate)
+        self.assertNotIn("macos-", self.text)
+        self.assertRegex(validate, r"python: \['3\.9', '3\.14'\]")
+        self.assertRegex(validate, r"node: \['22'\]")
+        self.assertIn("timeout-minutes: 20", validate)
 
-    def test_python_39_is_apples_and_versions_are_asserted(self):
-        self.assertIn("/usr/bin/python3", self.text)
-        self.assertIn("matrix.python == '3.9'", self.text)
-        self.assertIn("python-version: '3.14'", self.text)
+    def test_python_and_node_versions_are_asserted(self):
+        self.assertIn("python-version: ${{ matrix.python }}", self.text)
         self.assertIn("node-version: ${{ matrix.node }}", self.text)
         self.assertIn("sys.version_info", self.text, "the job fails on the wrong Python")
         self.assertIn("process.versions.node", self.text, "the job fails on the wrong Node")
