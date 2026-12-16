@@ -136,11 +136,11 @@ def check(args):
     plugin = "plugins/agent-relay/"
     try:
         versions = [validate_version(json.loads(show(plugin + host + "/plugin.json"))["version"])
-                    for host in (".claude-plugin", ".codex-plugin")]
+                    for host in (".claude-plugin", ".codex-plugin", ".antigravity-plugin")]
     except (subprocess.CalledProcessError, ValueError, KeyError, TypeError, ReleaseError):
-        raise ReleaseError("两份插件清单必须包含有效的三段版本号。", "refused", "version-mismatch")
-    if versions[0] != versions[1]:
-        raise ReleaseError("Claude 与 Codex 插件清单的版本号不一致。", "refused", "version-mismatch")
+        raise ReleaseError("三份插件清单必须包含有效的三段版本号。", "refused", "version-mismatch")
+    if len(set(versions)) != 1:
+        raise ReleaseError("Claude、Codex 与 Antigravity 插件清单的版本号不一致。", "refused", "version-mismatch")
     args.version = version = versions[0]
     for name, label in (("README.md", "状态："), ("README.en.md", "Status:")):
         try:
