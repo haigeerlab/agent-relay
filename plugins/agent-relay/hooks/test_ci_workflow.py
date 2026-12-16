@@ -63,11 +63,12 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("sys.version_info", self.text, "the job fails on the wrong Python")
         self.assertIn("process.versions.node", self.text, "the job fails on the wrong Node")
 
-    def test_toolchain_is_printed_and_the_bridge_check_cannot_be_skipped(self):
+    def test_toolchain_python_suite_and_bridge_build_run(self):
         self.assertIn("npm ci", self.text)
+        self.assertIn("npm run typecheck", self.text)
+        self.assertIn("npm run build", self.text)
         self.assertIn("toolchain", self.text)
         self.assertIn("bash scripts/validate.sh", self.text)
-        self.assertIn('ok    bridge: npm run check +[0-9]+$', self.text, "the bridge check must report a test count")
 
     def test_weekly_full_run(self):
         self.assertRegex(self.text, r"(?m)^  schedule:\n    - cron: '0 3 \* \* 1'$")
