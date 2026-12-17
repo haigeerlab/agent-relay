@@ -12,7 +12,7 @@
 ## 预算与权衡线（PREFER）
 
 - 控制面保持 Python 3.9+ 标准库零依赖与 Bash 3.2 兼容，bridge 保持仓内 vendoring 与 `UPSTREAM.sha256` 完整性校验。
-- 常驻暴露 Skill 控制在 <= 4 个（收口为单一 `collab` skill），备忘录维持 `agent-relay memo` 5 个纯 CLI 原语且不新增常驻 MCP 工具。
+- 常驻暴露 Skill 控制在 <= 4 个（收口为单一 `collab` skill），历史 `agent-relay memo` 5 原语仅作兼容保留（不新增常驻 MCP 工具），日常备忘统一走 `~/.agent-memos/<project>.md`。
 - 三宿主清单（Claude / Codex / AGY）、`interface.json` 与 `bridge.sqlite` schema 10 保持同步一致。
 - 改动后跑通全量 `bash scripts/validate.sh`（先在 `plugins/agent-relay/bridge` 确保依赖就绪）。
 - 本文件严格 <= 15 条且 <= 40 行；可机械化进仓内检查器的条目落地后立刻出栈，满额强制一进一出。
