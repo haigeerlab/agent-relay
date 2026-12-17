@@ -96,8 +96,8 @@ fi
    - 收到 `expectsReply: true` 来信处理完务必用 `replyTo`（多条一并答复填 `alsoAnswers`，撤回自发请求填 `withdraws`）。
    - 调用 `bridge_outbox` 若返回 `hiddenStale`（`outbox-stale-filter`），向用户补充：`「另有 N 条已过期或收件方已退役，未列出」`；要查旧消息传 `includeStale: true`，绝不擅自确认或删消息。
    - 长消息带 `nextOffset` 时用 `bridge_inbox` 传入 `messageId` 和 `bodyOffset` 分段读完（不用 Bash）；发送后看原文同样通过 `bridge_inbox(messageId)`。`readRecorded: false` 且为自己名字时先重新 `bridge_register` 再读一次；如报 `Transport closed` 请完全退出 ChatGPT 应用或重开 Claude 会话后用原名重新登记。
-4. **本地备忘录 CLI 详情（T03 · 0 新增 MCP 工具）**：
-   - 通过 `~/.agent-relay/bin/agent-relay memo`（需要安装好的运行时提供 `BRIDGE_DB_PATH`）：
+4. **本地备忘录 CLI 详情（已弃用，仅作历史兼容保留）**：
+   - 日常跨项目分诊备忘统一记入 `~/.agent-memos/<project>.md`；以下 `~/.agent-relay/bin/agent-relay memo` 原语已弃用，仅作历史兼容保留（需要安装好的运行时提供 `BRIDGE_DB_PATH`）：
      - `memo add <title> [--project P] [--high] [--from-session S] [--note TEXT] [--json]`
      - `memo list [--project P] [--all-projects] [--all | --done] [--limit N] [--json]`
      - `memo note <id> <text> [--json]` / `memo close <id> [--note TEXT] [--json]`

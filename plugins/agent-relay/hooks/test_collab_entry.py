@@ -26,14 +26,22 @@ class CollabEntryContractTest(unittest.TestCase):
         for phrase in (
             "name: collab",
             "加入本机",
-            "agent-relay memo from-msg",
-            "agent-relay memo add",
-            "agent-relay memo list",
-            "agent-relay memo note",
-            "agent-relay memo close",
+            "~/.agent-memos/<project>.md",
+            "已弃用",
             "references/collaboration-guide.md",
         ):
             self.assertIn(phrase, text)
+        guide = GUIDE.read_text(encoding="utf-8")
+        for phrase in (
+            "已弃用",
+            "~/.agent-memos/<project>.md",
+            "memo add",
+            "memo list",
+            "memo note",
+            "memo close",
+            "memo from-msg",
+        ):
+            self.assertIn(phrase, guide)
 
     def test_native_join_is_lazy_private_and_current_session_only(self):
         text = self.skill_text()

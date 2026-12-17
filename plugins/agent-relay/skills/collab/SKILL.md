@@ -1,6 +1,6 @@
 ---
 name: collab
-description: 加入本机 Claude Code／Codex／AGY 跨会话联调、收发协作消息、查看在线会话，并用本地备忘录跟进跨项目问题与需求。
+description: 加入本机 Claude Code／Codex／AGY 跨会话联调、收发协作消息与查看在线会话（日常跨项目备忘统一记入 ~/.agent-memos/<project>.md）。
 ---
 
 # Collab
@@ -21,13 +21,10 @@ description: 加入本机 Claude Code／Codex／AGY 跨会话联调、收发协�
 - **发送（`bridge_send`）**：要答复带 `expectsReply: true`，急醒闲置 Claude 加 `wake: true`，纯通知省略；**未绑定时只入箱**；**连续消息复用**原 `sender` 与 `threadId`；对端 `expectsReply` 用 `replyTo` 回复。
 - **读取、确认与等**：`bridge_inbox` 读正文并处理后 `bridge_ack`；`bridge_outbox` / `bridge_wake_status` 查回执；等回复用 `bridge_wait` 配 `acknowledge: false`。
 
-## 4. 跨项目备忘录（纯 CLI · 0 新增 MCP）
+## 4. 跨项目备忘录（已迁至统一本机记事本）
 
-收到跨项目待跟进事项时用 `~/.agent-relay/bin/agent-relay` 落本地备忘录：
-
-- `agent-relay memo from-msg <msg_id> [--project P] [--high]`（由收件一键建备忘）
-- `agent-relay memo add "<标题>" [--high] [--note "<备注>"]` ｜ `agent-relay memo list [--all-projects] [--json]`
-- `agent-relay memo note <id> "<进展>"` ｜ `agent-relay memo close <id> [--note "<结论>"]`
+- 跨会话收到待跟进问题/需求时，统一按 `autopilot` 规则记入 `~/.agent-memos/<project>.md`（通道无关），避免双账本。
+- 历史 CLI `~/.agent-relay/bin/agent-relay memo`（`from-msg`/`add`/`list`/`note`/`close`）已弃用，仅作兼容保留，细则见 `references/collaboration-guide.md`。
 
 ## 5. 按需参考手册
 

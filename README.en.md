@@ -2,13 +2,13 @@
 
 [简体中文](README.md) | English
 
-**Low-frequency frozen-maintenance optional standalone plugin**: lets Claude Code, Codex, and Antigravity (AGY) sessions on **the same Mac** pass messages by name and record cross-project follow-up items in a minimal local memo notebook (`agent-relay memo`). No manual copying and pasting, and no workflow plugin required.
+**Low-frequency frozen-maintenance optional standalone plugin**: lets Claude Code, Codex, and Antigravity (AGY) sessions on **the same Mac** pass messages by name. No manual copying and pasting, and no workflow plugin required (the legacy `agent-relay memo` CLI is deprecated; use `~/.agent-memos/<project>.md` for local follow-up memos).
 
 > Status: 0.13.0 (interface 2.14; low-frequency frozen maintenance, Spec Guard is not required, though installed alongside it must be 0.56.0 or later). See [CHANGELOG.md](CHANGELOG.md) (in Chinese) for changes, [docs/operations.en.md](docs/operations.en.md) for full tools/ops, and [docs/troubleshooting.en.md](docs/troubleshooting.en.md) for troubleshooting and known issues.
 
 ## Use cases and limits
 
-- **Good fit**: multiple sessions across different hosts on the same Mac (e.g., a design project and a code repo) needing named messaging, reply tracking, and local `agent-relay memo` follow-ups.
+- **Good fit**: multiple sessions across different hosts on the same Mac (e.g., a design project and a code repo) needing named messaging and reply tracking (record cross-project follow-ups in `~/.agent-memos/<project>.md`).
 - **Not needed / What it does not do**:
   - Does not cross machines or expose network services; works only on one Mac via a private local SQLite mailbox;
   - Is not an issue tracker or job dispatcher, and carries no Spec/plan/stage workflow (that belongs to Spec Guard);
@@ -56,7 +56,7 @@ Use natural language rather than remembering tool names or IDs (same-host chats 
 | "Join local collaboration and allow wake, use the name X" | Registers identity and optional wake; stopped holders can be taken over (`takeover: true`) with consent |
 | "Show collaboration messages" / "Which sessions are there" | Reads `bridge_inbox` (auto-paginated for long messages) and the live directory (`bridge_agents`) |
 | (AGY only) "Turn on live listening" / "Resume listening" | Watches inbox read-only in background (30 min default, 0 idle tokens) and wakes on mail |
-| "Tell X in Codex: …" / "Reply to that session" | Sends/replies, or saves cross-project follow-ups via `~/.agent-relay/bin/agent-relay memo from-msg <id>` |
+| "Tell X in Codex: …" / "Reply to that session" | Sends/replies; record cross-project follow-ups in `~/.agent-memos/<project>.md` (legacy `agent-relay memo from-msg <id>` is deprecated, compatibility only) |
 | "Which of my requests has nobody answered" / "Who owes a reply" | Lists open `expectsReply` requests (`bridge_outbox`) and `owesReplies` counts |
 | "Check the agent-relay status" / "Retire identity X" | Runs read-only `doctor` or retires a finished name once all direct & broadcast mail is acked |
 
@@ -91,8 +91,8 @@ agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for 
 | **[autopilot-hub](https://github.com/haigeerlab/autopilot-hub)** | Core governance & 3-host workflow guardrails | Independent; `autopilot` governs repo design gates & PRs without cross-session chat |
 | **[delegate-plugin](https://github.com/haigeerlab/delegate-plugin)** | Slot 3 · cross-vendor read-only review & execution | Clear split: use `delegate` for cross-vendor reviews/tasks, `agent-relay` for ongoing local messaging |
 | **[spec-guard-plugin](https://github.com/haigeerlab/spec-guard-plugin)** | Slot 1 extension · multi-module Spec workflow | Mutually independent; 0.56.0+ checks [`interface.json`](plugins/agent-relay/interface.json) (`2.14`) and works fine without it |
-| **[kb-plugin](https://github.com/haigeerlab/kb-plugin)** | Slot 0 / 4 · local cross-project knowledge base | Independent; use `agent-relay memo` for short-term follow-ups and `kb` for durable learnings |
-| **[agent-relay](https://github.com/haigeerlab/agent-relay)** (this repo) | Low-frequency frozen flank · local mailbox & `memo` | Optional add-on when sessions on one Mac need named messaging or cross-project memos |
+| **[kb-plugin](https://github.com/haigeerlab/kb-plugin)** | Slot 0 / 4 · local cross-project knowledge base | Independent; use `~/.agent-memos/<project>.md` for short-term triage memos and `kb` for durable learnings |
+| **[agent-relay](https://github.com/haigeerlab/agent-relay)** (this repo) | Low-frequency frozen flank · local mailbox | Optional add-on when sessions on one Mac need named messaging (legacy `memo` CLI deprecated, compatibility only) |
 
 - **Archived repos** (not for new work): [module-crew](https://github.com/haigeerlab/module-crew) (frozen archive) and `session-protocol` (local wire-contract archive).
 

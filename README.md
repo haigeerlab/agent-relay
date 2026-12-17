@@ -2,13 +2,13 @@
 
 简体中文 | [English](README.en.md)
 
-**低频冻结维护的可选独立插件**：让**同一台 Mac** 上的 Claude Code、Codex 与 Antigravity（AGY）会话按名字互相传话，并把跨项目需要跟进的问题/需求记进本地极简备忘录（`agent-relay memo`）。不用手工在会话之间复制粘贴，也不需要安装任何工作流插件。
+**低频冻结维护的可选独立插件**：让**同一台 Mac** 上的 Claude Code、Codex 与 Antigravity（AGY）会话按名字互相传话。不用手工在会话之间复制粘贴，也不需要安装任何工作流插件（原内置 `agent-relay memo` 已弃用，日常本地备忘录统一记入 `~/.agent-memos/<project>.md`）。
 
 > 状态：0.13.0（接口 2.14；低频冻结维护，不依赖 Spec Guard，同时安装时 Spec Guard 需 0.56.0 或更新）。版本变化见 [CHANGELOG.md](CHANGELOG.md)，完整工具与运维见 [docs/operations.md](docs/operations.md)，常见问题与已知问题见 [docs/troubleshooting.md](docs/troubleshooting.md)。
 
 ## 适用与不适用
 
-- **适合**：同一台 Mac 上同时运行多个不同宿主会话（例如设计项目与代码仓联调），只想按名字收发消息、跟踪回复并用 `agent-relay memo` 管理跨项目本地备忘录。
+- **适合**：同一台 Mac 上同时运行多个不同宿主会话（例如设计项目与代码仓联调），只想按名字收发消息与跟踪回复（跨项目待办请统一记入 `~/.agent-memos/<project>.md`）。
 - **不适合 / 不做什么**：
   - 不跨机器、不提供网络服务，只在同一台 Mac 上走私有本地 SQLite 信箱；
   - 不是任务派发器或工单系统，也没有开发工作流（Spec/阶段提示属于 Spec Guard）；
@@ -56,7 +56,7 @@
 | “加入本机联调并允许唤醒，名字用 X” | 注册会话身份与唤醒；被旧停掉会话占用时可先查通讯录再经同意接管（`takeover: true`） |
 | “查看联调消息” / “现在有哪些会话” | 读取收件箱（`bridge_inbox`，长消息自动分页）与在线通讯录（`bridge_agents`） |
 | （AGY 专属）“开启实时接听” / “继续接听” | 后台挂起只读监听（默认 30 分钟、0 token），来信自动醒来处理；超时说“继续接听”即可 |
-| “告诉 Codex 里的 X：…” / “回复刚才那个会话” | 按名发信、等待回复，或用 `~/.agent-relay/bin/agent-relay memo from-msg <id>` 转存为本地备忘录 |
+| “告诉 Codex 里的 X：…” / “回复刚才那个会话” | 按名发信、等待回复；跨项目待办统一记入 `~/.agent-memos/<project>.md`（旧 `agent-relay memo from-msg <id>` 已弃用，仅作兼容保留） |
 | “我发出的哪些还没人回” / “谁欠回复” | 列出标了 `expectsReply` 的未回复请求（`bridge_outbox`）及各会话欠的回复数（`owesReplies`） |
 | “检查一下 agent-relay 状态” / “退役 X 这个身份” | 运行只读体检（`doctor`），或在该身份所有消息及群发均已确认（ack）后执行退役 |
 
@@ -91,8 +91,8 @@ agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for 
 | **[autopilot-hub](https://github.com/haigeerlab/autopilot-hub)** | 中枢治理与三宿主工作流护栏 | 互相独立；`autopilot` 管单仓研发明确门禁与 PR，不涉及跨会话传话 |
 | **[delegate-plugin](https://github.com/haigeerlab/delegate-plugin)** | 槽位 3 · 跨后端只读审查与通用委托 | 职责明确分离：派活/审查给另一厂商用 `delegate`，同机长驻会话互相传话用 `agent-relay` |
 | **[spec-guard-plugin](https://github.com/haigeerlab/spec-guard-plugin)** | 槽位 1 扩展 · 多模块 Spec 进度管理 | 互不强依赖；0.56.0+ 通过 [`interface.json`](plugins/agent-relay/interface.json)（2.14）按需调用，未装时照常运行 |
-| **[kb-plugin](https://github.com/haigeerlab/kb-plugin)** | 槽位 0 / 4 · 本机跨项目个人经验知识库 | 互相独立；本地备忘用 `agent-relay memo`，长期经验沉淀用 `kb` |
-| **[agent-relay](https://github.com/haigeerlab/agent-relay)**（本仓） | 低频冻结侧翼 · 同机跨宿主信箱与 `memo` | 仅需多会话按名通信或本地跨项目备忘时按需选装 |
+| **[kb-plugin](https://github.com/haigeerlab/kb-plugin)** | 槽位 0 / 4 · 本机跨项目个人经验知识库 | 互相独立；短期分诊备忘统一用 `~/.agent-memos/<project>.md`，长期经验沉淀用 `kb` |
+| **[agent-relay](https://github.com/haigeerlab/agent-relay)**（本仓） | 低频冻结侧翼 · 同机跨宿主信箱 | 仅需多会话按名通信时按需选装（内置 `memo` CLI 已弃用，仅作兼容保留） |
 
 - **历史归档仓**（不再接入新活）：[module-crew](https://github.com/haigeerlab/module-crew)（已正式归档冻结）与 `session-protocol`（本地纯消息契约归档）。
 
