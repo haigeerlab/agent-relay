@@ -2,9 +2,9 @@
 
 简体中文 | [English](README.en.md)
 
-**低频冻结维护的可选独立插件**：让**同一台 Mac** 上的 Claude Code、Codex 与 Antigravity（AGY）会话按名字互相传话。不用手工在会话之间复制粘贴，也不需要安装任何工作流插件（原内置 `agent-relay memo` 已弃用，日常本地备忘录统一记入 `~/.agent-memos/<project>.md`）。
+**稳定维护的可选独立插件**：让**同一台 Mac** 上的 Claude Code、Codex 与 Antigravity（AGY）会话按名字互相传话。不用手工在会话之间复制粘贴，也不需要安装任何工作流插件（原内置 `agent-relay memo` 已弃用，日常本地备忘录统一记入 `~/.agent-memos/<project>.md`）。
 
-> 状态：0.13.0（接口 2.14；低频冻结维护，不依赖 Spec Guard，同时安装时 Spec Guard 需 0.56.0 或更新）。版本变化见 [CHANGELOG.md](CHANGELOG.md)，完整工具与运维见 [docs/operations.md](docs/operations.md)，常见问题与已知问题见 [docs/troubleshooting.md](docs/troubleshooting.md)。
+> 状态：0.13.0（接口 2.14；稳定维护，不依赖 Spec Guard，同时安装时 Spec Guard 需 0.56.0 或更新）。版本变化见 [CHANGELOG.md](CHANGELOG.md)，完整工具与运维见 [docs/operations.md](docs/operations.md)，常见问题与已知问题见 [docs/troubleshooting.md](docs/troubleshooting.md)。
 
 ## 适用与不适用
 
@@ -84,7 +84,7 @@ agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for 
 
 ## 在 haigeerlab AI Harness 中的联动
 
-`agent-relay` 在生态中定位为**低频冻结的可选侧翼**（单装可用，不依赖也不强制要求其他仓库）：
+`agent-relay` 在生态中定位为**常规在用的可选独立侧翼**（单装可用，不依赖也不强制要求其他仓库；Claude Code / Codex 常规使用，AGY 按需使用）：
 
 | 生态仓库 | 在 AI Harness 中的定位 | 与 `agent-relay` 的关系 |
 |---|---|---|
@@ -92,7 +92,7 @@ agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for 
 | **[delegate-plugin](https://github.com/haigeerlab/delegate-plugin)** | 槽位 3 · 跨后端只读审查与通用委托 | 职责明确分离：派活/审查给另一厂商用 `delegate`，同机长驻会话互相传话用 `agent-relay` |
 | **[spec-guard-plugin](https://github.com/haigeerlab/spec-guard-plugin)** | 槽位 1 扩展 · 多模块 Spec 进度管理 | 互不强依赖；0.56.0+ 通过 [`interface.json`](plugins/agent-relay/interface.json)（2.14）按需调用，未装时照常运行 |
 | **[kb-plugin](https://github.com/haigeerlab/kb-plugin)** | 槽位 0 / 4 · 本机跨项目个人经验知识库 | 互相独立；短期分诊备忘统一用 `~/.agent-memos/<project>.md`，长期经验沉淀用 `kb` |
-| **[agent-relay](https://github.com/haigeerlab/agent-relay)**（本仓） | 低频冻结侧翼 · 同机跨宿主信箱 | 仅需多会话按名通信时按需选装（内置 `memo` CLI 已弃用，仅作兼容保留） |
+| **[agent-relay](https://github.com/haigeerlab/agent-relay)**（本仓） | 可选独立侧翼 · 同机跨宿主信箱 | 跨宿主会话按名通信（稳定维护，按需选装；内置 `memo` CLI 已弃用，仅作兼容保留） |
 
 - **历史归档仓**（不再接入新活）：[module-crew](https://github.com/haigeerlab/module-crew)（已正式归档冻结）与 `session-protocol`（本地纯消息契约归档）。
 

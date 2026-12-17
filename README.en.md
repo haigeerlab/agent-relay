@@ -2,9 +2,9 @@
 
 [简体中文](README.md) | English
 
-**Low-frequency frozen-maintenance optional standalone plugin**: lets Claude Code, Codex, and Antigravity (AGY) sessions on **the same Mac** pass messages by name. No manual copying and pasting, and no workflow plugin required (the legacy `agent-relay memo` CLI is deprecated; use `~/.agent-memos/<project>.md` for local follow-up memos).
+**Actively maintained optional standalone plugin**: lets Claude Code, Codex, and Antigravity (AGY) sessions on **the same Mac** pass messages by name. No manual copying and pasting, and no workflow plugin required (the legacy `agent-relay memo` CLI is deprecated; use `~/.agent-memos/<project>.md` for local follow-up memos).
 
-> Status: 0.13.0 (interface 2.14; low-frequency frozen maintenance, Spec Guard is not required, though installed alongside it must be 0.56.0 or later). See [CHANGELOG.md](CHANGELOG.md) (in Chinese) for changes, [docs/operations.en.md](docs/operations.en.md) for full tools/ops, and [docs/troubleshooting.en.md](docs/troubleshooting.en.md) for troubleshooting and known issues.
+> Status: 0.13.0 (interface 2.14; active stable maintenance, Spec Guard is not required, though installed alongside it must be 0.56.0 or later). See [CHANGELOG.md](CHANGELOG.md) (in Chinese) for changes, [docs/operations.en.md](docs/operations.en.md) for full tools/ops, and [docs/troubleshooting.en.md](docs/troubleshooting.en.md) for troubleshooting and known issues.
 
 ## Use cases and limits
 
@@ -84,7 +84,7 @@ agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for 
 
 ## Position in the haigeerlab AI Harness
 
-`agent-relay` acts as an **optional low-frequency frozen flank** (standalone, with zero dependency or workflow lock-in):
+`agent-relay` acts as an **optional standalone flank in regular use** (standalone, with zero dependency or workflow lock-in; used routinely in Claude Code / Codex and on demand in AGY):
 
 | Repo | Role in the AI Harness | Relationship with `agent-relay` |
 |---|---|---|
@@ -92,7 +92,7 @@ agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for 
 | **[delegate-plugin](https://github.com/haigeerlab/delegate-plugin)** | Slot 3 · cross-vendor read-only review & execution | Clear split: use `delegate` for cross-vendor reviews/tasks, `agent-relay` for ongoing local messaging |
 | **[spec-guard-plugin](https://github.com/haigeerlab/spec-guard-plugin)** | Slot 1 extension · multi-module Spec workflow | Mutually independent; 0.56.0+ checks [`interface.json`](plugins/agent-relay/interface.json) (`2.14`) and works fine without it |
 | **[kb-plugin](https://github.com/haigeerlab/kb-plugin)** | Slot 0 / 4 · local cross-project knowledge base | Independent; use `~/.agent-memos/<project>.md` for short-term triage memos and `kb` for durable learnings |
-| **[agent-relay](https://github.com/haigeerlab/agent-relay)** (this repo) | Low-frequency frozen flank · local mailbox | Optional add-on when sessions on one Mac need named messaging (legacy `memo` CLI deprecated, compatibility only) |
+| **[agent-relay](https://github.com/haigeerlab/agent-relay)** (this repo) | Optional standalone flank · local mailbox | Optional add-on in stable maintenance for named cross-host messaging (legacy `memo` CLI deprecated, compatibility only) |
 
 - **Archived repos** (not for new work): [module-crew](https://github.com/haigeerlab/module-crew) (frozen archive) and `session-protocol` (local wire-contract archive).
 
