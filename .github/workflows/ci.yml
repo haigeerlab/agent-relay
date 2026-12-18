@@ -125,7 +125,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: haigeerlab/autopilot-hub
-          ref: 6670ce87964d1ad06fda595b0342f740aaaa1ebe
+          ref: bc9a4896b9a74966f0115dca212010406d14585e
           path: .hub
           persist-credentials: false
       - name: claude plugin validate --strict on an exported copy
@@ -157,9 +157,9 @@ jobs:
       contents: read
       checks: write
       pull-requests: read
-    uses: haigeerlab/autopilot-hub/.github/workflows/rules.yml@6670ce87964d1ad06fda595b0342f740aaaa1ebe
+    uses: haigeerlab/autopilot-hub/.github/workflows/rules.yml@bc9a4896b9a74966f0115dca212010406d14585e
     with:
-      hub_ref: 6670ce87964d1ad06fda595b0342f740aaaa1ebe
+      hub_ref: bc9a4896b9a74966f0115dca212010406d14585e
       # report during the shadow run; switch to enforce once the user has seen the shadow-run results.
       mode: report
 
