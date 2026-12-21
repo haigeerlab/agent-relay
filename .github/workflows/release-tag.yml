@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: haigeerlab/autopilot-hub
-          ref: 6cf70d204bf2d0d1398ac0635242ff1a78eb2741
+          ref: eb1ccfb16cc72e9519a456efc378c2c35a85bfe4
           path: .hub
           persist-credentials: false
       - name: Tag name, annotated, on the default branch (B5)
