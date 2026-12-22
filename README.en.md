@@ -99,11 +99,12 @@ agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for 
 
 ## Documentation
 
+- **Core docs (L1, in Chinese)**: [PRD](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Glossary](docs/GLOSSARY.md) · [Flows & States](docs/FLOWS-AND-STATES.md) · [ADRs](docs/decisions/README.md)
 - **Operations & troubleshooting**: [Operations reference](docs/operations.en.md) · [Troubleshooting & known issues](docs/troubleshooting.en.md) · [Notices and delivery details](docs/notifications.en.md)
 - **Contracts & host differences**: [Interface document](docs/collaboration-interface.md) · [Host differences](docs/host-differences.md) · [Runtime notes](plugins/agent-relay/references/collaboration-runtime.md) · [Collaboration protocol](plugins/agent-relay/references/collaboration-protocol.md)
 - **Project & contributing**: [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 
-> **Visitor guide**: users only need this page and `docs/`; `spec/`, `tasks/`, `docs/history/`, and `docs/acceptance/` hold development specs and historical archives.
+> **Visitor guide**: users only need this page and `docs/`; `spec/` and `docs/acceptance/` keep module contracts and acceptance checklist templates, and `docs/history/spec-guard/` retains 4 stubs read directly by unit tests (other historical logs are preserved in Git).
 
 ## License and credits
 

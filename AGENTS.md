@@ -1,7 +1,7 @@
 # AGENTS.md
 
 - 本仓库处于**稳定维护状态**（常规在用，跨宿主按需修缺陷与轻量演进）。
-- 规格与任务按精简流程：`spec/CAPABILITY-MAP.md`、模块 `spec/<id>.md`、隔离 `tasks/<id>/`。
+- 核心真源：`docs/{PRD,ARCHITECTURE,GLOSSARY,FLOWS-AND-STATES}.md`、`docs/decisions/`；活跃模块合同见 `spec/CAPABILITY-MAP.md`、`spec/<id>.md`（已完结 `tasks/` 已清理）。
 
 <!-- shared:begin -->
 ## 提交、检查与合并（`WORKFLOW-LITE`）
