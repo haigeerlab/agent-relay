@@ -1,0 +1,40 @@
+version: 1
+enabled: true
+migration_mode: false
+profile: lite
+forge: github
+template: plugin
+takeover:
+  design: reviewer
+  merge: auto
+  release: auto-confirm
+t4_policy:
+  mode: anti-mistake
+  allowed_approvers: []
+checks:
+  full: "bash scripts/validate.sh"
+  quick: "bash scripts/validate.sh --quick"
+risk:
+  T4:
+    - "scripts/validate.sh"
+    - "scripts/ci_scope.py"
+    - "scripts/bridge-manifest.py"
+    - "scripts/check_local_paths.py"
+    - "plugins/agent-relay/bridge/UPSTREAM.sha256"
+    - "plugins/agent-relay/bridge/package.json"
+    - "plugins/agent-relay/bridge/package-lock.json"
+    - "plugins/agent-relay/bridge/src/version.ts"
+  T3:
+    - "plugins/agent-relay/hooks/**"
+    - "plugins/agent-relay/bridge/src/**"
+release:
+  mode: solo
+  driver: plugin
+  pluginDir: plugins/agent-relay
+  pluginName: agent-relay
+  marketplace: .claude-plugin/marketplace.json
+  interfaceJson: plugins/agent-relay/interface.json
+  manifests:
+    - plugins/agent-relay/.claude-plugin/plugin.json
+    - plugins/agent-relay/.codex-plugin/plugin.json
+    - plugins/agent-relay/.antigravity-plugin/plugin.json

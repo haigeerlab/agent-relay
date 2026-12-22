@@ -1,5 +1,6 @@
 {
   "version": 1,
   "artifactLanguage": "zh-CN",
-  "workflow": "lite"
+  "workflow": "lite",
+  "takeover": "autopilot"
 }
