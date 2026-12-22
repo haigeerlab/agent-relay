@@ -113,7 +113,7 @@ gh release create v0.x.y --verify-tag --title "agent-relay 0.x.y (interface 2.0)
 
 1. 找到合并提交：`gh pr view <编号> --json mergeCommit`。
 2. 从 `origin/main` 切 `autopr/revert-<编号>`，执行 `git revert -m 1 <合并提交>`（本仓库用 merge commit 合并）。
-3. 开 PR，标题形如 `chore(revert): <原 PR 标题>`（`revert:` 不是允许的类型，见上文「发版 PR」），写明撤回原因；等 `CI required` 与 `autopilot-admission` 通过，按 F3 合并：用户在对话里说“合并”后由会话合并（见 `CLAUDE.md` 的 autopr 一节）。
+3. 开 PR，标题形如 `chore(revert): <原 PR 标题>`（`revert:` 不是允许的类型，见上文「发版 PR」），写明撤回原因；等 `CI required` 与 `autopilot/t4-guard` 通过；低风险 PR 按 `WORKFLOW-LITE` 自动合并，涉及 T4 路径须由用户在对话或 PR 中确认合并。
 4. 被撤回的改动已进了某个发布标签时：不改已发布的标签，按上文发一个补丁版本。bridge 的运行时文件有改动时，用户在本机
    `upgrade --confirm` 到新版本，或关掉所有会话后用 `native_collaboration_runtime.py rollback --confirm` 回到上一个运行时
    （README“升级运行时”）；信箱 schema 变过时要连插件一起回滚。
