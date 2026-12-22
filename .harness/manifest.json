@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "repoShape": "single",
+  "blueprint": "contract-core",
+  "languages": [
+    "py",
+    "ts"
+  ],
+  "unitRoots": [
+    "."
+  ],
+  "protectedPaths": [
+    "CONSTRAINTS.md"
+  ],
+  "units": [
+    {
+      "path": ".",
+      "capabilities": [
+        "python-cli",
+        "node-cli"
+      ],
+      "ruleKey": "agent-relay"
+    }
+  ],
+  "gates": {
+    "local-paths": {
+      "status": "enabled",
+      "stage": "module",
+      "command": [
+        "python3",
+        "-B",
+        "scripts/check_local_paths.py"
+      ]
+    },
+    "validate": {
+      "status": "enabled",
+      "stage": "final",
+      "command": [
+        "bash",
+        "scripts/validate.sh",
+        "--quick"
+      ]
+    }
+  },
+  "exemptions": []
+}
