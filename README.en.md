@@ -92,7 +92,8 @@ agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for 
 | **[delegate-plugin](https://github.com/haigeerlab/delegate-plugin)** | Slot 3 · cross-vendor read-only review & execution | Clear split: use `delegate` for cross-vendor reviews/tasks, `agent-relay` for ongoing local messaging |
 | **[spec-guard-plugin](https://github.com/haigeerlab/spec-guard-plugin)** | Slot 1 extension · multi-module Spec workflow | Mutually independent; 0.56.0+ checks [`interface.json`](plugins/agent-relay/interface.json) (`2.14`) and works fine without it |
 | **[kb-plugin](https://github.com/haigeerlab/kb-plugin)** | Slot 0 / 4 · local cross-project knowledge base | Independent; use `~/.agent-memos/<project>.md` for short-term triage memos and `kb` for durable learnings |
-| **[agent-relay](https://github.com/haigeerlab/agent-relay)** (this repo) | Optional standalone flank · local mailbox | Optional add-on in stable maintenance for named cross-host messaging (legacy `memo` CLI deprecated, compatibility only) |
+| **[agent-relay](https://github.com/haigeerlab/agent-relay)** (this repo) | Optional standalone flank · local real-time bus | Named bidirectional cross-host messaging (stable maintenance, opt-in; legacy `memo` CLI deprecated, compatibility only) |
+| **[role-hub](https://github.com/haigeerlab/role-hub)** | External async collaboration gateway | Handles Telegram groups/Topics, GitHub Issues, and multi-role dispatch; forms the three-bus split with `agent-relay` (real-time messaging) and `~/.agent-memos/<project>.md` (local triage ledger) |
 
 - **Archived repos** (not for new work): [module-crew](https://github.com/haigeerlab/module-crew) (frozen archive) and `session-protocol` (local wire-contract archive).
 

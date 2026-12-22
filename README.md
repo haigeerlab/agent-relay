@@ -92,7 +92,8 @@ agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for 
 | **[delegate-plugin](https://github.com/haigeerlab/delegate-plugin)** | 槽位 3 · 跨后端只读审查与通用委托 | 职责明确分离：派活/审查给另一厂商用 `delegate`，同机长驻会话互相传话用 `agent-relay` |
 | **[spec-guard-plugin](https://github.com/haigeerlab/spec-guard-plugin)** | 槽位 1 扩展 · 多模块 Spec 进度管理 | 互不强依赖；0.56.0+ 通过 [`interface.json`](plugins/agent-relay/interface.json)（2.14）按需调用，未装时照常运行 |
 | **[kb-plugin](https://github.com/haigeerlab/kb-plugin)** | 槽位 0 / 4 · 本机跨项目个人经验知识库 | 互相独立；短期分诊备忘统一用 `~/.agent-memos/<project>.md`，长期经验沉淀用 `kb` |
-| **[agent-relay](https://github.com/haigeerlab/agent-relay)**（本仓） | 可选独立侧翼 · 同机跨宿主信箱 | 跨宿主会话按名通信（稳定维护，按需选装；内置 `memo` CLI 已弃用，仅作兼容保留） |
+| **[agent-relay](https://github.com/haigeerlab/agent-relay)**（本仓） | 可选独立侧翼 · 同机跨宿主实时通信 | 跨宿主会话按名双向传话（稳定维护，按需选装；内置 `memo` CLI 已弃用，仅作兼容保留） |
+| **[role-hub](https://github.com/haigeerlab/role-hub)** | 外部异步协作网关 | 承接 Telegram 群/Topic、GitHub Issues 与多角色调度；与 `agent-relay`（实时通信）及 `~/.agent-memos/<project>.md`（纯本地过渡账本）构成三总线分工 |
 
 - **历史归档仓**（不再接入新活）：[module-crew](https://github.com/haigeerlab/module-crew)（已正式归档冻结）与 `session-protocol`（本地纯消息契约归档）。
 
