@@ -6,7 +6,7 @@
 
 - **低风险 PR 原生自动合并**：主干 Ruleset 仅要求 `CI required`。已通过本机全量测试与槽位 3 独立只读红线终检（0 阻断）、不改 `.github/` / 权限 / 密钥 / 发版版本号的低风险 PR，开完 PR 直接执行 `gh pr merge <PR#> --auto --squash --delete-branch`（CI 已绿则直接 `--squash --delete-branch`），不依赖 `autopilot/verified`。
 - **单人确定性发版**：通过 `autopilot-hub` 的 `solo-release`（模板 `plugin-solo`）执行全检、推 `v*` tag（`release-tag.yml` 建 Release）、三宿主安装验证与记录落盘。
-- **下节历史长期授权**：仅适用于仍显式使用重型 `autopilot` 接管与 `autopilot/verified` 必需检查的旧流程。
+- **下节历史长期授权（已退役 v1 历史留档）**：现行一律按上文 `WORKFLOW-LITE` 执行；以下 2026-11-26 原文仅作历史留档，供追溯仍显式使用重型 `autopilot` 接管与 `autopilot/verified` 必需检查的旧流程。
 
 ## 自动驾驶长期授权（用户 2026-11-26 批准）
 
@@ -62,7 +62,9 @@
 - 把审查或执行委托给其他后端（Codex / Claude Code / AGY）：归 delegate（本插件不再做委派或后备）。
 - 「答应过要做什么」的持久账本、事项：归 spec-guard。
 - Spec、计划、阶段提示这些开发工作流：归 spec-guard。
-- 统筹多个并行开发会话的派活、记账和整批换宿主：归 module-crew。
+- 外部群聊、GitHub 工单流转与多角色异步调度：归 `role-hub`（原 `module-crew` 已正式归档冻结）。
+- 仓内工程护栏、分层结构与分阶段测试门禁：归 `arch-harness`。
+- 跨项目长期经验与技术决策沉淀：归 `kb`。
 - 自动合并与发布：归 autopilot-hub。
 - 跨机器、网络服务、把信箱暴露给别的机器：不归任何插件，要做就另立。
 - 替会话确认消息、自动退役名字、删除历史消息：不做，只能由用户或那个会话自己决定。
@@ -79,5 +81,6 @@
 
 ### 5. 和邻居的接口
 - 提供给 spec-guard：接口版本与状态命令（`interface.json` 的 `interface` 和 `status`）；唯一协作技能名 `collab`，spec-guard 在提示里引用它给另一个会话发消息。
-- 提供给 module-crew：接口版本（`interface.json`，要求 `2.x`）；信箱的 MCP 工具（登记、发信、收信、确认、通讯录、会话列表、发件箱）；运行时管理命令 `/agent-relay:collaboration` 与技能 `collab`，module-crew 只在提示里请用户用它退役名字，自己不调用。
+- 与 `role-hub` / `~/.agent-memos/<project>.md`：保持三总线零侵入分工（本插件仅管同机实时双向通信，不反向读写外部网关或本地备忘账本）。
+- 对 `module-crew`（历史归档冻结参考，已无运行时依赖）：`interface.json` 与 `/agent-relay:collaboration` 仅保留历史接口兼容说明。
 - 提供给脚本和 launchd 任务：运行时命令行（`interface.json` 的 `script` 段；历史 `agent-relay memo` 5 原语已弃用，仅作兼容保留）。
