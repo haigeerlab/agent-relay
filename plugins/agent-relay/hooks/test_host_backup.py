@@ -168,7 +168,8 @@ class AdapterBackupTests(unittest.TestCase):
         settings["theme"] = "dark"
         self.settings.write_text(json.dumps(settings))
         self.settings.chmod(0o640)
-        code, output = self.run_main("uninstall-claude")
+        with patch("native_collaboration_adapters._servers_running", return_value=0):
+            code, output = self.run_main("uninstall-claude")
         self.assertEqual(code, 0, output)
         after = json.loads(self.settings.read_text())
         self.assertEqual(after["permissions"]["deny"], ["Bash(rm:*)"])
@@ -177,7 +178,8 @@ class AdapterBackupTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(self.settings.stat().st_mode), 0o640)
         self.assertIn("7 deny rules removed", output)
         before = self.settings.read_bytes()
-        code, output = self.run_main("uninstall-claude")
+        with patch("native_collaboration_adapters._servers_running", return_value=0):
+            code, output = self.run_main("uninstall-claude")
         self.assertIn("no deny rules to remove", output)
         self.assertEqual(self.settings.read_bytes(), before, "nothing to remove, nothing written")
 
