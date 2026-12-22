@@ -54,7 +54,7 @@
 - 协作信箱（Claude Code / Codex / AGY）：会话登记名字，按名字发信、收信、确认，提问和派活能挂上回复；服务「会话之间互相传话，不用手工复制粘贴」。
 - 唤醒与送达：对方会话允许唤醒时把它叫醒（Claude / Codex 支持后台唤醒；AGY 支持按需只读监听 `agy_inbox_watch.py`），说清每条消息送到哪一步，对方停了、卡在授权或要用户点开时提醒发信方，必要时弹桌面通知；服务「发出去的消息有人接，没人接时用户知道」。
 - 通讯录：列出有哪些会话、各自在不在、谁在等谁回复，以及发件箱里还有哪些没人处理；只看单条消息的回复状态，不做持久事项；服务「现在有哪些会话」「我在等谁」「谁欠回复」。
-- 本地备忘录：通过 `agent-relay memo` 的 5 个纯 CLI 原语（`add` / `list` / `note` / `close` / `from-msg`）跨项目记录和闭环跨会话待办（0 新增 MCP 工具）。
+- 本地备忘录（已迁至统一本机账本）：日常跨项目分诊备忘统一记入 `~/.agent-memos/<project>.md`（通道无关，零 MCP、零业务仓污染）；历史 `agent-relay memo` SQLite 5 原语（`add` / `list` / `note` / `close` / `from-msg`）已弃用，仅作兼容保留（0 新增 MCP 工具）。
 - 本机运行时管理：经用户同意安装、升级、回滚信箱运行时，接入或移除宿主配置，体检，退役用完的名字；服务「检查一下状态」和装好、升级、卸载。
 - 脚本身份：让用户登记过的脚本和 launchd 任务读信箱、发信、确认；服务「不是会话的定时任务也要收发消息」。
 
@@ -67,10 +67,17 @@
 - 跨机器、网络服务、把信箱暴露给别的机器：不归任何插件，要做就另立。
 - 替会话确认消息、自动退役名字、删除历史消息：不做，只能由用户或那个会话自己决定。
 
-### 4. 已移除的功能（v0.13.0）
-- 跨宿主会话委派（`session-delegation`）、会话路由（`session-routing`）、独立运维技能（`collaboration-ops`）与一次性 Spec Guard 旧数据搬迁（`state_migration.py`）已于 `v0.13.0`（`#224`）从主链路移除，日常协作收敛为单一 `collab` skill 与 `agent-relay memo` CLI。
+### 4. 已移除的功能（v0.13.0）与三总线分工
+- 跨宿主会话委派（`session-delegation`）、会话路由（`session-routing`）、独立运维技能（`collaboration-ops`）与一次性 Spec Guard 旧数据搬迁（`state_migration.py`）已于 `v0.13.0`（`#224`）从主链路移除，日常协作收敛为单一 `collab` skill；历史 `agent-relay memo` CLI 已弃用，仅作兼容保留。
+- **三总线分工**：
+
+| 总线 / 账本 | 职责定位 |
+|---|---|
+| `agent-relay` | 同机跨宿主实时双向通信（Claude / Codex / AGY 按名传话、在线目录、回复跟踪） |
+| `role-hub` | 外部异步协作网关（Telegram 群/Topic、GitHub Issues、多角色调度） |
+| `~/.agent-memos/<project>.md` | 纯本地单机过渡分诊账本（通道无关，零 MCP、零业务仓污染） |
 
 ### 5. 和邻居的接口
 - 提供给 spec-guard：接口版本与状态命令（`interface.json` 的 `interface` 和 `status`）；唯一协作技能名 `collab`，spec-guard 在提示里引用它给另一个会话发消息。
 - 提供给 module-crew：接口版本（`interface.json`，要求 `2.x`）；信箱的 MCP 工具（登记、发信、收信、确认、通讯录、会话列表、发件箱）；运行时管理命令 `/agent-relay:collaboration` 与技能 `collab`，module-crew 只在提示里请用户用它退役名字，自己不调用。
-- 提供给脚本和 launchd 任务：运行时命令行（`interface.json` 的 `script` 段，以及 `agent-relay memo` 本地备忘录 5 原语）。
+- 提供给脚本和 launchd 任务：运行时命令行（`interface.json` 的 `script` 段；历史 `agent-relay memo` 5 原语已弃用，仅作兼容保留）。

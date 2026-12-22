@@ -63,7 +63,7 @@ Scripts and launchd jobs (`PATH` `/usr/bin:/bin`, without access to user documen
 printf 'patrol: #12 is still unhandled' | ~/.agent-relay/bin/agent-relay send --from my-patrol --to some-agent
 ~/.agent-relay/bin/agent-relay inbox my-patrol
 ~/.agent-relay/bin/agent-relay ack my-patrol --ids 12,15
-~/.agent-relay/bin/agent-relay memo from-msg 12
+~/.agent-relay/bin/agent-relay memo from-msg 12  # Deprecated (compat only); record local follow-up memos in ~/.agent-memos/<project>.md
 ```
 
 Script identities are never woken (messages stay `queued` until `inbox` runs). Scripts may send `--expects-reply` and answer via `send --reply-to <id>`. Full exit codes and limits live in the [interface document](collaboration-interface.md), §2.4.

@@ -67,7 +67,7 @@
 printf '巡检发现 #12 未处理' | ~/.agent-relay/bin/agent-relay send --from my-patrol --to some-agent
 ~/.agent-relay/bin/agent-relay inbox my-patrol            # 读取消息与回复（含群发），读到即记已读
 ~/.agent-relay/bin/agent-relay ack my-patrol --ids 12,15  # 处理完确认
-~/.agent-relay/bin/agent-relay memo from-msg 12           # 转为本地备忘录
+~/.agent-relay/bin/agent-relay memo from-msg 12           # （已弃用，仅兼容保留；日常本地备忘请直接记入 ~/.agent-memos/<project>.md）
 ```
 
 脚本身份不会被唤醒：消息停在 `queued` 直到脚本运行 `inbox`，超时会过期。脚本可带 `--expects-reply` 发请求，并用 `send --reply-to <编号>` 回复。命令清单与退出码见[接口文档](collaboration-interface.md) §2.4。
