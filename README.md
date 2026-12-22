@@ -99,11 +99,12 @@ agy plugin list --json | python3 -c 'import json,sys; print(next((r["path"] for 
 
 ## 进阶文档导航
 
+- **核心真源（L1）**：[产品需求文档（PRD）](docs/PRD.md) · [架构说明](docs/ARCHITECTURE.md) · [术语与字典](docs/GLOSSARY.md) · [状态机与流转](docs/FLOWS-AND-STATES.md) · [架构决策记录（ADR）](docs/decisions/README.md)
 - **运维与排错**：[运维与进阶参考](docs/operations.md) · [常见问题与已知问题](docs/troubleshooting.md) · [通知与投递细节](docs/notifications.md)
 - **协议与宿主差异**：[接口文档](docs/collaboration-interface.md) · [宿主差异](docs/host-differences.md) · [运行时说明](plugins/agent-relay/references/collaboration-runtime.md) · [协作协议](plugins/agent-relay/references/collaboration-protocol.md)
 - **项目与贡献**：[CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 
-> **使用者导航提示**：使用者只需看本页与 `docs/`；仓内 `spec/`、`tasks/`、`docs/history/`、`docs/acceptance/` 为研发规格与历史归档，无需作为使用手册阅读。
+> **使用者导航提示**：使用者只需看本页与 `docs/`；仓内 `spec/` 与 `docs/acceptance/` 保留研发模块合同与验收清单模板，`docs/history/spec-guard/` 仅保留 4 份被单测硬读取的历史存根，其余历史流水已清理（留存于 Git）。
 
 ## 许可与致谢
 
