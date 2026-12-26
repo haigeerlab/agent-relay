@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-27
+
+**运行时不用升级，更新插件并新开会话即可。** 接口保持 2.14，信箱 schema 保持 10。
+
+- `collab` 技能和使用指南说明如何区分入箱、唤醒、取信、确认与关联答复，以及如何核对接手承诺和交付结果（#250）。
+- 此版本包含此前合入的工作流引用更新（#249）。
+
+### 从 0.13.1 升级
+
+1. Claude Code 用户如从本地克隆安装，先执行 `git -C <克隆> pull --ff-only`。再执行 `claude plugin marketplace update agent-relay-marketplace` 和 `claude plugin update --scope user agent-relay@agent-relay-marketplace`。
+2. Codex 用户如已固定市场版本，将 `~/.codex/config.toml` 中 `[marketplaces.agent-relay-marketplace]` 的 `ref` 改为 `"v0.13.2"`，再执行 `codex plugin marketplace upgrade agent-relay-marketplace` 和 `codex plugin add agent-relay@agent-relay-marketplace`。
+3. Antigravity（AGY）用户执行 `agy plugin install <本地克隆>/plugins/agent-relay`。
+
 ## [0.13.1] - 2026-12-26
 
 **接口保持 2.14，信箱 schema 保持 10；`#229` 仅清理 `bridge/src/server.ts` 6 行未使用的死函数（无行为变化，无需迁移数据库；若 `doctor` 提示 `bridge.current` 变动，可按需运行 `upgrade --confirm` 刷新运行时，普通用户更新插件并新开会话即可）。**
