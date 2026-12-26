@@ -4,7 +4,7 @@
 
 **稳定维护的可选独立插件**：让**同一台 Mac** 上的 Claude Code、Codex 与 Antigravity（AGY）会话按名字互相传话。不用手工在会话之间复制粘贴，也不需要安装任何工作流插件（原内置 `agent-relay memo` 已弃用，日常本地备忘录统一记入 `~/.agent-memos/<project>.md`）。
 
-> 状态：0.13.0（接口 2.14；稳定维护，不依赖 Spec Guard，同时安装时 Spec Guard 需 0.56.0 或更新）。版本变化见 [CHANGELOG.md](CHANGELOG.md)，完整工具与运维见 [docs/operations.md](docs/operations.md)，常见问题与已知问题见 [docs/troubleshooting.md](docs/troubleshooting.md)。
+> 状态：0.13.1（接口 2.14；稳定维护，不依赖 Spec Guard，同时安装时 Spec Guard 需 0.56.0 或更新）。版本变化见 [CHANGELOG.md](CHANGELOG.md)，完整工具与运维见 [docs/operations.md](docs/operations.md)，常见问题与已知问题见 [docs/troubleshooting.md](docs/troubleshooting.md)。
 
 ## 适用与不适用
 
@@ -25,7 +25,7 @@
 
 | Claude Code | Codex | Antigravity（AGY） |
 |---|---|---|
-| `claude plugin marketplace add haigeerlab/agent-relay` | `codex plugin marketplace add haigeerlab/agent-relay --ref v0.13.0` | `agy plugin install <本地克隆>/plugins/agent-relay` |
+| `claude plugin marketplace add haigeerlab/agent-relay` | `codex plugin marketplace add haigeerlab/agent-relay --ref v0.13.1` | `agy plugin install <本地克隆>/plugins/agent-relay` |
 | `claude plugin install agent-relay@agent-relay-marketplace` | `codex plugin add agent-relay@agent-relay-marketplace` | 或链接／复制到 `~/.gemini/config/plugins/agent-relay` |
 | 装完只加载 skill/命令，不改宿主配置 | `--ref` 固定到发布版；按需可加设多个宿主互通 | 原生加载根级 `mcp_config.json`；若曾从 `migrated-settings` 迁移，请停用重复旧 `relay` MCP |
 
