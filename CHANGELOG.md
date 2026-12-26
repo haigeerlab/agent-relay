@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-26
+
+**接口保持 2.14，信箱 schema 保持 10；`#229` 仅清理 `bridge/src/server.ts` 6 行未使用的死函数（无行为变化，无需迁移数据库；若 `doctor` 提示 `bridge.current` 变动，可按需运行 `upgrade --confirm` 刷新运行时，普通用户更新插件并新开会话即可）。**
+
+- **收敛 `collab` Skill 与指南口径**（`#234` / `#240` / `#244`）：标明旧 `agent-relay memo` 弃用，跨项目本地备忘录统一归口 `~/.agent-memos/<project>.md`。
+- **清理遗留死代码与旧钩子**（`#228` / `#229`）：删除未使用的 `hooks/defect_guard.py` 与 `bridge/src/server.ts` 6 行死函数，同步 `bridge/UPSTREAM.sha256` 与三宿主文档。
+- **工程护栏与 CI 升级**（`#233` / `#241` / `#242` / `#243` / `#245`）：接入 `.harness/manifest.json`、迁移 `autopilot v2`、CI 切换 `ubuntu-24.04`、隔离 `test_host_backup` 外部进程依赖并标准化 L1 文档体系。
+
+### 从 0.13.0 升级
+
+1. Claude Code：`git -C <克隆> pull --ff-only`，然后执行 `claude plugin marketplace update agent-relay-marketplace` 与 `claude plugin update --scope user agent-relay@agent-relay-marketplace`。
+2. Codex：把 `~/.codex/config.toml` 里 `[marketplaces.agent-relay-marketplace]` 的 `ref` 改为 `"v0.13.1"`，然后执行 `codex plugin marketplace upgrade agent-relay-marketplace` 与 `codex plugin add agent-relay@agent-relay-marketplace`。
+3. Antigravity（AGY）：运行 `agy plugin install <本地克隆>/plugins/agent-relay` 更新已安装副本并重开会话。
+
 ## [0.13.0] - 2026-12-15
 
 **bridge 有改动（新增 v10 极简本地备忘录表与 5 个 CLI 原语），要 `upgrade --confirm` 升级运行时；信箱 schema 9 → 10；接口保持 2.14。**

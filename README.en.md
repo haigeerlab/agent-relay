@@ -4,7 +4,7 @@
 
 **Actively maintained optional standalone plugin**: lets Claude Code, Codex, and Antigravity (AGY) sessions on **the same Mac** pass messages by name. No manual copying and pasting, and no workflow plugin required (the legacy `agent-relay memo` CLI is deprecated; use `~/.agent-memos/<project>.md` for local follow-up memos).
 
-> Status: 0.13.0 (interface 2.14; active stable maintenance, Spec Guard is not required, though installed alongside it must be 0.56.0 or later). See [CHANGELOG.md](CHANGELOG.md) (in Chinese) for changes, [docs/operations.en.md](docs/operations.en.md) for full tools/ops, and [docs/troubleshooting.en.md](docs/troubleshooting.en.md) for troubleshooting and known issues.
+> Status: 0.13.1 (interface 2.14; active stable maintenance, Spec Guard is not required, though installed alongside it must be 0.56.0 or later). See [CHANGELOG.md](CHANGELOG.md) (in Chinese) for changes, [docs/operations.en.md](docs/operations.en.md) for full tools/ops, and [docs/troubleshooting.en.md](docs/troubleshooting.en.md) for troubleshooting and known issues.
 
 ## Use cases and limits
 
@@ -25,7 +25,7 @@
 
 | Claude Code | Codex | Antigravity (AGY) |
 |---|---|---|
-| `claude plugin marketplace add haigeerlab/agent-relay` | `codex plugin marketplace add haigeerlab/agent-relay --ref v0.13.0` | `agy plugin install <local-clone>/plugins/agent-relay` |
+| `claude plugin marketplace add haigeerlab/agent-relay` | `codex plugin marketplace add haigeerlab/agent-relay --ref v0.13.1` | `agy plugin install <local-clone>/plugins/agent-relay` |
 | `claude plugin install agent-relay@agent-relay-marketplace` | `codex plugin add agent-relay@agent-relay-marketplace` | Or link/copy `plugins/agent-relay` into `~/.gemini/config/plugins/agent-relay` |
 | Loads skills/commands only; host config stays untouched | `--ref` pins the release version; install on each host that talks | Auto-mounts root `mcp_config.json`; disable any duplicate legacy `relay` MCP from `migrated-settings` |
 
