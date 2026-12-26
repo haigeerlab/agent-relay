@@ -15,14 +15,21 @@
 
 ## 发送与回复
 
-调用 `bridge_send` 时复用当前会话身份；同一重试复用 idempotency key。回复复用来信 sender 与 threadId。
-成功返回只表示消息已入箱。用 `bridge_wake_status` 查看唤醒、用 `bridge_outbox` 查看确认、用匹配 thread 的来信
-确认回复。结果未知时对账原消息，不重复投递。
+调用 `bridge_send` 时复用当前会话身份，重试时复用 `idempotencyKey`。发送成功只表示已入箱。
+用 `bridge_wake_status` 按原 `messageId` 查回执，`unknown` 不重发。宿主接受唤醒或收件方取信都可能使
+`deliveryState` 变为 `accepted`，仅凭它无法确认已读或接手。
+
+向原发件人答复时用 `replyTo` 指向原消息。同一 `threadId` 只表示同一话题。
+按原请求的 `replies` 核对匹配的 `replyTo` 或已生效的 `alsoAnswers`，再读答复正文。
+明确拒绝也算 `replied`。接手要看对方明确承诺，完成要核对交付结果与验收证据。
 
 ## 读取与确认
 
-`bridge_inbox` 读取消息；只有实际处理后才 `bridge_ack`。主动等待使用 `bridge_wait` 并保持
-`acknowledge: false`。不能把已确认说成已完成，也不能从注册或最近活动推断在线。
+`bridge_inbox` 只返回一页也可能标记 `readRecorded: true`，ACK 或关联回复也可补记，这些记录都不能证明已读完全文。
+读完并实际处理后才 `bridge_ack`。ACK 只表示已确认，不能证明已回复、接手或完成。注册或最近活动也不能证明在线。
+
+等新来信时用 `bridge_wait` 并传 `acknowledge: false`。指定 `messageId` 时等的是消息结果，ACK 就能使等待提前结束。
+需要业务答复时，给定向消息加 `expectsReply: true`，用 `bridge_outbox` 加 `awaitingReply: true` 查待回复项，再核对关联答复。
 
 ## 授权边界
 

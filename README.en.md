@@ -43,8 +43,10 @@ You (in Codex):   join local collaboration and allow wake, use the name X
 You (in Claude):  tell X in Codex: the home page draft is at designs/home.fig, please confirm
 
 Expected outcome:
-- Sender returns #id and state (queued; messages to Claude often stay unknown until read -> accepted, do not resend);
-- Recipient wakes (AGY always registers with wake: null and uses "turn on live listening"), runs bridge_inbox -> bridge_ack -> answers with replyTo.
+- A successful send only confirms that the mailbox stored the message. If the status is unknown, check the original #id and do not resend.
+- Both a host accepting a wake ping and a recipient fetching mail can yield accepted. Neither proves the recipient read the message or took on the work.
+- The recipient reads the full message with bridge_inbox and handles it before using bridge_ack. An ACK does not answer the request. Use replyTo to link the answer.
+- AGY always registers with wake: null. Ask the AGY session to "turn on live listening" first.
 ```
 
 ## Everyday Quick Reference (80% Scenarios)
@@ -57,7 +59,7 @@ Use natural language rather than remembering tool names or IDs (same-host chats 
 | "Show collaboration messages" / "Which sessions are there" | Reads `bridge_inbox` (auto-paginated for long messages) and the live directory (`bridge_agents`) |
 | (AGY only) "Turn on live listening" / "Resume listening" | Watches inbox read-only in background (30 min default, 0 idle tokens) and wakes on mail |
 | "Tell X in Codex: …" / "Reply to that session" | Sends/replies; record cross-project follow-ups in `~/.agent-memos/<project>.md` (legacy `agent-relay memo from-msg <id>` is deprecated, compatibility only) |
-| "Which of my requests has nobody answered" / "Who owes a reply" | Lists open `expectsReply` requests (`bridge_outbox`) and `owesReplies` counts |
+| "Which of my requests has nobody answered" / "Who owes a reply" | Lists open `expectsReply` requests, including acknowledged ones (`bridge_outbox` with `awaitingReply: true`) and `owesReplies` counts |
 | "Check the agent-relay status" / "Retire identity X" | Runs read-only `doctor` or retires a finished name once all direct & broadcast mail is acked |
 
 Full 10 `bridge_*` tool table, `bodyFile`, `launchd` script CLI, and takeover/reactivation rules live in [docs/operations.en.md](docs/operations.en.md).

@@ -90,12 +90,16 @@ fi
    - Claude 桌面应用中的会话如有桌面应用的 `get_session` 工具，注册时先以 `"self"` 调用它，并将返回的 `link` 与可选 `title` 作为 `desktop: {link, title}` 传给 `bridge_register`；终端 Claude Code 省略 `desktop`。绝不传另一个会话的 link（never another session's link）。
 2. **Claude Bypass 与唤醒边界**：
    - 只有用户明确要求才绑定唤醒（`wake: "auto"` 或 `{app: "codex", sessionId}`），任何权限模式都可绑定；但 Claude 处于 **Bypass permissions** 时，`crossSessionInbound` 会扣住对端提醒直到过期（见 bridge `docs/BACKGROUND-WAKE.md`），需用户自行设定，不替用户改设置。
-   - 唤醒与送达分离：`bridge_send` 仅证明入箱，`bridge_wake_status` 证明唤醒结果，`bridge_outbox.acknowledgedAt` 证明处理确认，匹配回复才证明 response。
+   - `bridge_send` 成功仅证明入箱。用 `bridge_wake_status` 按原 `messageId` 查询，遇到 `unknown` 不重发。`wake.state: accepted` 表示宿主接受唤醒。收件方取信也能使 `deliveryState` 变为 `accepted`，仅凭该状态不能判断已读或接手。
    - 空闲攒批说明（interface 2.14）：**要对方回答的消息用 `expectsReply: true`**，**纯通知两者都不写**，**只有对方空闲也必须马上叫醒（例如用户在等）时才写 `wake: true`**；当用户询问为何未收到提醒而**唤醒显示 `idle`** 时，说明**提醒被攒住了，等收件方下次醒来一起送到，消息没有丢**。
 3. **待回复、过期过滤与长消息**：
-   - 收到 `expectsReply: true` 来信处理完务必用 `replyTo`（多条一并答复填 `alsoAnswers`，撤回自发请求填 `withdraws`）。
+   - 等新来信时用 `bridge_wait` 加 `acknowledge: false`，避免自动确认。指定 `messageId` 时只等原消息结果，可能先返回 `acknowledged`。ACK 不证明已回复、接手或完成。
+   - 等业务答复时，用 `bridge_outbox` 加 `awaitingReply: true` 查 `expectsReply` 请求。已确认的请求仍可能待回复。撤回（`withdraws`）、失败、过期或收件方退役也会让请求离开列表，不能凭列表为空断定已回复。
+   - 答复用 `replyTo` 指向原请求。合并答复的其他请求填 `alsoAnswers`，只认发送结果 `closed` 中标为 `answered` 的项。`skipped` 不算本次答复。同一 `threadId` 不足以确认回复。
+   - 用原消息状态的 `replies` 找到答复编号，再用 `bridge_inbox` 读正文。拒绝也算 `replied`。接手看明确承诺，完成看可核验的交付结果和验收证据。
    - 调用 `bridge_outbox` 若返回 `hiddenStale`（`outbox-stale-filter`），向用户补充：`「另有 N 条已过期或收件方已退役，未列出」`；要查旧消息传 `includeStale: true`，绝不擅自确认或删消息。
-   - 长消息带 `nextOffset` 时用 `bridge_inbox` 传入 `messageId` 和 `bodyOffset` 分段读完（不用 Bash）；发送后看原文同样通过 `bridge_inbox(messageId)`。`readRecorded: false` 且为自己名字时先重新 `bridge_register` 再读一次；如报 `Transport closed` 请完全退出 ChatGPT 应用或重开 Claude 会话后用原名重新登记。
+   - 收件人只取一页也可能返回 `readRecorded: true`，ACK 或关联回复也可补记读取，均不能证明已读完全文。用 `bridge_inbox` 传原 `messageId`，将 `nextOffset` 作为下次 `bodyOffset`，分段读完（不用 Bash）并处理后才 `bridge_ack`。
+   - 发件人用 `bridge_inbox(messageId)` 回看原文或旁观者查信均不记读。以本人身份收信仍见 `readRecorded: false` 时，先重新 `bridge_register` 再读一次。如报 `Transport closed` 请完全退出 ChatGPT 应用或重开 Claude 会话后用原名重新登记。
 4. **本地备忘录 CLI 详情（已弃用，仅作历史兼容保留）**：
    - 日常跨项目分诊备忘统一记入 `~/.agent-memos/<project>.md`；以下 `~/.agent-relay/bin/agent-relay memo` 原语已弃用，仅作历史兼容保留（需要安装好的运行时提供 `BRIDGE_DB_PATH`）：
      - `memo add <title> [--project P] [--high] [--from-session S] [--note TEXT] [--json]`
