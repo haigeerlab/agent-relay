@@ -17,9 +17,9 @@ description: 加入本机 Claude Code／Codex／AGY 跨会话联调、收发协�
 
 ## 3. 消息收发与目录
 
-- **定位**：按**目标宿主**、**会话名称**、**项目**查 `bridge_agents`：做**唯一匹配**才发；**零匹配**提示目标先加入；**多匹配**只问最小区别；状态 **`` `unknown` 保持未知 ``**。
-- **发送（`bridge_send`）**：要答复带 `expectsReply: true`，急醒闲置 Claude 加 `wake: true`，纯通知省略；**未绑定时只入箱**；**连续消息复用**原 `sender` 与 `threadId`；对端 `expectsReply` 用 `replyTo` 回复。
-- **读取、确认与等**：`bridge_inbox` 读正文并处理后 `bridge_ack`；`bridge_outbox` / `bridge_wake_status` 查回执；等回复用 `bridge_wait` 配 `acknowledge: false`。
+- 按目标宿主、会话名称、项目查 `bridge_agents`，唯一匹配才发。零匹配请目标先加入，多匹配只问最小区别。
+- `bridge_send` 成功只证明入箱，`accepted` 不证明已读或接手。连续消息复用身份与 `threadId`。要答复带 `expectsReply: true`，急醒闲置 Claude 加 `wake: true`，纯通知省略，未绑定时只入箱。`unknown` 保持未知，用 `bridge_wake_status` 查原消息，不重发。
+- 用 `bridge_inbox` 读完并处理后 `bridge_ack`，答复带 `replyTo`。等新来信时用 `bridge_wait` 配 `acknowledge: false`，指定 `messageId` 可因 ACK 提前返回。用 `bridge_outbox` 加 `awaitingReply: true` 查待回复项，核对关联答复。ACK 不证明已回复、接手或完成。
 
 ## 4. 跨项目备忘录（已迁至统一本机记事本）
 

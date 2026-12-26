@@ -43,8 +43,10 @@
 你（在 Claude 会话里说）：告诉 Codex 里的 X：首页稿子在 designs/home.fig，请确认
 
 期望效果：
-- 发件方返回消息编号 #id 与状态（queued；发给 Claude 会话常停在 unknown，直到对方读到才变 accepted，属于正常，切勿重发）；
-- 收件方醒来（AGY 一律用 wake: null，需提前在 AGY 会话里说“开启实时接听”）执行 bridge_inbox -> bridge_ack -> 带 replyTo 回复。
+- 发送成功只说明消息已入箱。遇到 unknown，按原消息编号 #id 查询，切勿重发。
+- 宿主接受唤醒或收件方取信都可能显示 accepted，单凭它无法判断对方已读或接手。
+- 收件方用 bridge_inbox 读完并处理后再 bridge_ack。ACK 只记确认，答复另用 replyTo 关联原请求。
+- AGY 一律用 wake: null，需提前在 AGY 会话里说“开启实时接听”。
 ```
 
 ## 高频日常用法（80% 场景）
@@ -57,7 +59,7 @@
 | “查看联调消息” / “现在有哪些会话” | 读取收件箱（`bridge_inbox`，长消息自动分页）与在线通讯录（`bridge_agents`） |
 | （AGY 专属）“开启实时接听” / “继续接听” | 后台挂起只读监听（默认 30 分钟、0 token），来信自动醒来处理；超时说“继续接听”即可 |
 | “告诉 Codex 里的 X：…” / “回复刚才那个会话” | 按名发信、等待回复；跨项目待办统一记入 `~/.agent-memos/<project>.md`（旧 `agent-relay memo from-msg <id>` 已弃用，仅作兼容保留） |
-| “我发出的哪些还没人回” / “谁欠回复” | 列出标了 `expectsReply` 的未回复请求（`bridge_outbox`）及各会话欠的回复数（`owesReplies`） |
+| “我发出的哪些还没人回” / “谁欠回复” | 列出待回复请求（`bridge_outbox` 加 `awaitingReply: true`，包括已确认的 `expectsReply` 请求）及各会话欠的回复数（`owesReplies`） |
 | “检查一下 agent-relay 状态” / “退役 X 这个身份” | 运行只读体检（`doctor`），或在该身份所有消息及群发均已确认（ack）后执行退役 |
 
 10 个底层 `bridge_*` 工具、长正文 `bodyFile`、脚本与 `launchd` CLI、身份接管/重新启用细则见 [docs/operations.md](docs/operations.md)。
